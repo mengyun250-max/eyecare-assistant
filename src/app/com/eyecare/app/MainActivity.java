@@ -2537,30 +2537,51 @@ public class MainActivity extends Activity {
             @Override public void onClick(View v) {
                 final java.util.List<android.net.Uri> rest = new java.util.ArrayList<>(picks);
                 final java.util.List<String> restFits = new java.util.ArrayList<>(pickFits);
-                final int from = idx[0];
                 overlayCloseTop();
                 new Thread(new Runnable() {
                     @Override public void run() {
                         int added = 0;
                         int skipped = 0;
-                        for (int i = from; i < rest.size(); i++) {
+                        int failed = 0;
+                        // 从第 0 张开始：用过「使用这张」的已经从 picks 里移掉了，
+                        // 剩下全是还没落盘的，不能只从当前预览位置往后加。
+                        for (int i = 0; i < rest.size(); i++) {
                             java.io.File tmp = new java.io.File(getFilesDir(), BG_TMP);
-                            if (!BgStore.saveOriginal(MainActivity.this, rest.get(i), tmp)) continue;
-                            if (BgDedup.findDuplicate(BgStore.list(MainActivity.this), tmp) >= 0) {
-                                skipped++;
+                            if (!BgStore.saveOriginal(MainActivity.this, rest.get(i), tmp)) {
+                                failed++;
+                                android.util.Log.w("BgImport", "fail uri=" + rest.get(i));
                                 continue;
                             }
-                            if (applyBgFromTmp(restFits.get(i)) != null) added++;
+                            int dup = BgDedup.findDuplicate(BgStore.list(MainActivity.this), tmp);
+                            if (dup >= 0) {
+                                skipped++;
+                                android.util.Log.i("BgImport", "dup of #" + dup + " uri=" + rest.get(i));
+                                continue;
+                            }
+                            if (applyBgFromTmp(restFits.get(i)) != null) {
+                                added++;
+                            } else {
+                                failed++;
+                                android.util.Log.w("BgImport", "rename-fail uri=" + rest.get(i));
+                            }
                         }
+                        android.util.Log.i("BgImport", "done total=" + rest.size()
+                                + " added=" + added + " skipped=" + skipped + " failed=" + failed);
                         final int n = added;
                         final int m = skipped;
+                        final int k = failed;
                         runOnUiThread(new Runnable() {
                             @Override public void run() {
-                                Toast.makeText(MainActivity.this,
-                                        (n > 0 || m > 0)
-                                                ? ("已加入 " + n + " 张" + (m > 0 ? "，跳过 " + m + " 张重复" : ""))
-                                                : "没有可加入的图片",
-                                        Toast.LENGTH_SHORT).show();
+                                if (n == 0 && m == 0 && k == 0) {
+                                    Toast.makeText(MainActivity.this, "没有可加入的图片",
+                                            Toast.LENGTH_SHORT).show();
+                                } else {
+                                    StringBuilder sb = new StringBuilder("已加入 ").append(n).append(" 张");
+                                    if (m > 0) sb.append("，跳过 ").append(m).append(" 张重复");
+                                    if (k > 0) sb.append("，").append(k).append(" 张读取失败");
+                                    Toast.makeText(MainActivity.this, sb.toString(),
+                                            Toast.LENGTH_LONG).show();
+                                }
                                 render();
                             }
                         });
