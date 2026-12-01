@@ -10618,6 +10618,16 @@ public class MainActivity extends Activity {
         box.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
         roundClip(box, 14.0f);
 
+        ImageView textLayer = new ImageView(this);
+        textLayer.setScaleType(ImageView.ScaleType.FIT_XY);
+        textLayer.setImageBitmap(previewTextBitmap(cfg, w, h, false));
+        box.addView(textLayer, new FrameLayout.LayoutParams(-1, -1));
+        return box;
+    }
+
+    /** 预览的文字层位图；darkText=true 用在浅色的默认背景上。 */
+    private android.graphics.Bitmap previewTextBitmap(Config cfg, int w, int h, boolean darkText) {
+        int ink = darkText ? TITLE : -1;
         int alpha = Math.round(Math.max(0.2f, Math.min(1.0f, (float) cfg.fullTextAlpha / 100.0f)) * 255.0f);
         float scale = Math.max(0.78f, Math.min(1.28f, (float) h / (float) dp(169.0f)));
         int innerW = Math.max(1, w - dp(6.0f));
@@ -10626,7 +10636,7 @@ public class MainActivity extends Activity {
         android.graphics.Canvas canvas = new android.graphics.Canvas(textBmp);
         if (cfg.fullDigit) {
             android.graphics.Paint p = new android.graphics.Paint(1);
-            p.setColor(-1);
+            p.setColor(ink);
             p.setAlpha(alpha);
             p.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
             p.setTextSize(21.0f * scale * density);
@@ -10635,10 +10645,10 @@ public class MainActivity extends Activity {
             canvas.drawText("20", (float) w * cfg.layNumX, cfg.layNumY * h - (fm.ascent + fm.descent) / 2.0f, p);
         }
         StaticLayout titleLay = (cfg.fullTitle && cfg.layTitleShown)
-                ? previewLayout(cfg.title == null ? "" : cfg.title, 5.2f * scale, true, -1, alpha, innerW, density)
+                ? previewLayout(cfg.title == null ? "" : cfg.title, 5.2f * scale, true, ink, alpha, innerW, density)
                 : null;
         StaticLayout msgLay = (cfg.fullCaption && cfg.layMsgShown)
-                ? previewLayout(cfg.message == null ? "" : cfg.message, 4.0f * scale, false, -1, alpha, innerW, density)
+                ? previewLayout(cfg.message == null ? "" : cfg.message, 4.0f * scale, false, ink, alpha, innerW, density)
                 : null;
         float titleY = cfg.layTitleY * h;
         float msgY = cfg.layMsgY * h;
@@ -10673,11 +10683,7 @@ public class MainActivity extends Activity {
         }
         drawPreviewLayout(canvas, titleLay, titleY, w, innerW);
         drawPreviewLayout(canvas, msgLay, msgY, w, innerW);
-        ImageView textLayer = new ImageView(this);
-        textLayer.setScaleType(ImageView.ScaleType.FIT_XY);
-        textLayer.setImageBitmap(textBmp);
-        box.addView(textLayer, new FrameLayout.LayoutParams(-1, -1));
-        return box;
+        return textBmp;
     }
 
     /** 预览页尺寸（只探边界、不解码），与 reminderPreview 的取尺寸规则一致。 */
@@ -10714,6 +10720,42 @@ public class MainActivity extends Activity {
         return new int[]{w, h};
     }
 
+    /** 轮播第 0 页：默认背景（纯色底）的真实预览，左上角带「默认」角标。 */
+    private FrameLayout defaultBgPreview(Config cfg) {
+        boolean isCard = "card".equals(cfg.uiStyle);
+        int w;
+        int h;
+        if (isCard) {
+            w = dp(168);
+            h = dp(132);
+        } else {
+            h = dp(154);
+            w = Math.round((float) h * 76.0f / 169.0f);
+        }
+        FrameLayout box = new FrameLayout(this);
+        box.setLayoutParams(new LinearLayout.LayoutParams(w, h));
+        GradientDrawable bgd = new GradientDrawable();
+        bgd.setCornerRadius((float) dp(12.0f));
+        bgd.setColor(Color.parseColor("#FDFBFF"));
+        bgd.setStroke(Math.max(1, dp(1.0f)), DIVIDER);
+        box.setBackground(bgd);
+        if (!isCard) {
+            ImageView textLayer = new ImageView(this);
+            textLayer.setScaleType(ImageView.ScaleType.FIT_XY);
+            textLayer.setImageBitmap(previewTextBitmap(cfg, w, h, true));
+            box.addView(textLayer, new FrameLayout.LayoutParams(-1, -1));
+        }
+        TextView badge = tv("默认", 11.0f, -1, false);
+        badge.setPadding(dp(6.0f), dp(2.0f), dp(6.0f), dp(2.0f));
+        badge.setBackground(bg(0x66000000, 10.0f));
+        FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(-2, -2);
+        blp.leftMargin = dp(8.0f);
+        blp.topMargin = dp(8.0f);
+        box.addView(badge, blp);
+        roundClip(box, 14.0f);
+        return box;
+    }
+
     /**
      * 提醒页预览的相册式轮播：主图居中、左右露出相邻图的一部分。
      * 页面按窗口懒加载（当前 ±2 张），远离的回收，避免 100 张背景一次性解码；
@@ -10727,6 +10769,7 @@ public class MainActivity extends Activity {
         private final LinearLayout row;
         private final List<FrameLayout> pages = new ArrayList<FrameLayout>();
         private final int gap = dp(8);
+        private final boolean hasPhotos;
         private int applied;
         private final Runnable snapR = new Runnable() {
             @Override public void run() { snapTo(nearest(), true); }
@@ -10736,6 +10779,7 @@ public class MainActivity extends Activity {
             this.cfg = cfg;
             names.add(null);
             for (int i = 0; i < list.size(); i++) names.add(list.get(i).getName());
+            hasPhotos = !list.isEmpty();
             applied = 0;
             if ("img".equals(cfg.breakBg) && curName != null) {
                 for (int i = 1; i < names.size(); i++) {
@@ -10881,7 +10925,7 @@ public class MainActivity extends Activity {
         private void apply(int i) {
             if (i == applied) return;
             applied = i;
-            if (i == 0) put("breakBg", "");
+            if (i == 0) put("breakBg", "", "bgAuto", "");
             else put("bgCurrent", names.get(i), "breakBg", "img");
         }
 
@@ -10913,7 +10957,12 @@ public class MainActivity extends Activity {
             if (i < 0 || i >= pages.size()) return;
             FrameLayout p = pages.get(i);
             if (p.getChildCount() > 0) return;
-            View pv = i == 0 ? reminderPreview(cfg, "", "") : reminderPreview(cfg, "img", names.get(i));
+            View pv;
+            if (i == 0) {
+                pv = hasPhotos ? defaultBgPreview(cfg) : reminderPreview(cfg, "", "");
+            } else {
+                pv = reminderPreview(cfg, "img", names.get(i));
+            }
             p.addView(pv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT));
         }
