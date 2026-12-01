@@ -1,0 +1,17 @@
+dist/
+backup/
+base/
+tools/
+keys/
+src33/
+src/sources/
+*.apk
+*.log
+
+# --- 仓库发布范围 ---
+from645/
+newapp-template/
+stash/
+__pycache__/
+*.pyc
+build/gen/

@@ -1,0 +1,190 @@
+/** 前台应用状态：无障碍台账优先，使用情况只做低置信度兜底。 */
+class Foreground {
+    /** 来源：台账/事件、使用记录。使用记录只用于诊断，不参与跳过与暂停目标。 */
+    enum Src { A11Y_TOP, A11Y_EVENT, USAGE_RESUMED }
+
+    static final class Snap {
+        final String pkg;
+        final String cls;
+        final Src src;
+        final long at;
+        final int win;
+        final int display;
+        final boolean multi;
+        final boolean obscured;
+        final boolean eligible;
+        final String reason;
+
+        Snap(String pkg, String cls, Src src, long at, int win, int display,
+             boolean multi, boolean obscured, boolean eligible, String reason) {
+            this.pkg = pkg;
+            this.cls = cls;
+            this.src = src;
+            this.at = at;
+            this.win = win;
+            this.display = display;
+            this.multi = multi;
+            this.obscured = obscured;
+            this.eligible = eligible;
+            this.reason = reason;
+        }
+
+        String srcName() {
+            if (src == Src.A11Y_TOP) return "a11y_top";
+            if (src == Src.A11Y_EVENT) return "a11y_event";
+            return "usage_resumed";
+        }
+    }
+
+    private static volatile Snap snap;
+
+    static void onTop(String pkg, String cls, int win, int display, boolean multi, boolean obscured) {
+        if (pkg == null || pkg.isEmpty()) return;
+        boolean ok = plausible(pkg);
+        snap = new Snap(pkg, cls, Src.A11Y_TOP, System.currentTimeMillis(), win, display,
+                multi, obscured, ok, ok ? null : "implausible");
+    }
+
+    static void onEvent(String pkg, String cls) {
+        if (pkg == null || pkg.isEmpty()) return;
+        boolean ok = plausible(pkg);
+        snap = new Snap(pkg, cls, Src.A11Y_EVENT, System.currentTimeMillis(), -1, 0,
+                false, false, ok, ok ? null : "implausible");
+    }
+
+    static void onServiceReady() {
+        snap = null;
+        WindowLedger.reset();
+        A11yEvents.reset();
+        FgRing.reset();
+    }
+
+    static void onA11yGone() {
+        snap = null;
+        WindowLedger.reset();
+        A11yEvents.reset();
+    }
+
+    static Snap snap() {
+        return snap;
+    }
+
+    /**
+     * 当前前台快照。无障碍状态只在服务存活时可信；使用记录只在没有无障碍状态时兜底，
+     * 且只认 RESUMED 链。日汇总的 lastTimeUsed 只进诊断日志，不参与判定。
+     */
+    static Snap resolveSnap(Context c, String source) {
+        boolean a11yOnly = "a11y".equals(source);
+        boolean usageOnly = "usage".equals(source);
+        if (!usageOnly && A11yService.isAlive()) {
+            Snap s = snap;
+            if (s != null) return s;
+        }
+        if (a11yOnly) return null;
+        String u = usageResumed(c);
+        if (u == null) return null;
+        boolean ok = plausible(u);
+        return new Snap(u, null, Src.USAGE_RESUMED, System.currentTimeMillis(), -1, 0,
+                false, false, ok, ok ? null : "implausible");
+    }
+
+    static String resolve(Context c, String source) {
+        Snap s = resolveSnap(c, source);
+        return s == null ? null : s.pkg;
+    }
+
+    static String fromA11y() {
+        Snap s = snap;
+        if (s == null) return null;
+        return plausible(s.pkg) ? s.pkg : null;
+    }
+
+    /** 仅诊断：先 RESUMED 链，再日汇总；后者只展示，不用于跳过或暂停。 */
+    static String fromUsage(Context c) {
+        try {
+            android.app.usage.UsageStatsManager us =
+                    (android.app.usage.UsageStatsManager) c.getSystemService("usagestats");
+            if (us == null) return null;
+            long now = System.currentTimeMillis();
+            String pkg = lastResumed(us, now - 1800000L, now);
+            if (pkg != null) return pkg;
+            java.util.List<android.app.usage.UsageStats> list =
+                    us.queryUsageStats(android.app.usage.UsageStatsManager.INTERVAL_DAILY,
+                            now - 3600000L, now);
+            if (list == null) return null;
+            String best = null;
+            long bestAt = 0L;
+            for (android.app.usage.UsageStats st : list) {
+                if (st.getLastTimeUsed() > bestAt) {
+                    bestAt = st.getLastTimeUsed();
+                    best = st.getPackageName();
+                }
+            }
+            if (best != null && now - bestAt > 600000L) return null;
+            return best;
+        } catch (Throwable t) { return null; }
+    }
+
+    private static String usageResumed(Context c) {
+        try {
+            android.app.usage.UsageStatsManager us =
+                    (android.app.usage.UsageStatsManager) c.getSystemService("usagestats");
+            if (us == null) return null;
+            long now = System.currentTimeMillis();
+            return lastResumed(us, now - 1800000L, now);
+        } catch (Throwable t) { return null; }
+    }
+
+    /**
+     * 最近一个"还停在前台"的应用。
+     * 只看 RESUMED 不够：连续用一个应用十几分钟时，这个窗口里根本没有新的 RESUMED。
+     * 所以窗口放宽到 30 分钟，并且遇到同包的 PAUSED/STOPPED 就把记录清掉
+     * （说明它被切走了），最后留下的就是真正还在前台的。
+     */
+    private static String lastResumed(android.app.usage.UsageStatsManager us, long from, long to) {
+        try {
+            android.app.usage.UsageEvents ev = us.queryEvents(from, to);
+            android.app.usage.UsageEvents.Event e = new android.app.usage.UsageEvents.Event();
+            String pkg = null;
+            while (ev.hasNextEvent()) {
+                ev.getNextEvent(e);
+                int t = e.getEventType();
+                if (t == android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED) {
+                    pkg = e.getPackageName();
+                } else if (t == android.app.usage.UsageEvents.Event.ACTIVITY_PAUSED
+                        || t == android.app.usage.UsageEvents.Event.ACTIVITY_STOPPED) {
+                    if (pkg != null && pkg.equals(e.getPackageName())) pkg = null;
+                }
+            }
+            return pkg;
+        } catch (Throwable t) { return null; }
+    }
+
+    /** 这个包名能不能当"用户正在用的应用"：桌面/系统 UI/输入法/安装器都不算 */
+    static boolean plausible(String p) {
+        return p != null && !p.isEmpty() && !shellLike(p) && !imeLike(p);
+    }
+
+    /** 输入法：它们一弹窗就会顶掉前台应用，但它不是用户在用的应用 */
+    private static boolean imeLike(String p) {
+        if (p == null) return true;
+        String l = p.toLowerCase(java.util.Locale.ROOT);
+        return l.contains("inputmethod") || l.endsWith(".ime") || l.contains("keyboard")
+                || l.contains("sogou.input") || l.contains("iflytek") || l.contains("baidu.input")
+                || l.contains("touchpal") || l.contains("google.android.inputmethod");
+    }
+
+    /** 桌面 / 系统 UI / 安装器不算"用户正在用的应用" */
+    private static boolean shellLike(String p) {
+        if (p == null) return true;
+        String l = p.toLowerCase(java.util.Locale.ROOT);
+        return l.contains("launcher") || l.contains("systemui")
+                || l.contains("packageinstaller") || l.contains("permissioncontroller")
+                || l.contains("multiwindow") || l.contains("smartmulti")
+                || l.contains("notification") || l.contains("toast");
+    }
+
+    static boolean a11yAlive() {
+        return A11yService.isAlive();
+    }
+}
