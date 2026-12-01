@@ -2128,11 +2128,23 @@ public class MainActivity extends Activity {
         if (uris.isEmpty()) return;
         new Thread(new Runnable() {
             @Override public void run() {
-                final boolean ok = BgStore.saveOriginal(MainActivity.this, uris.get(0),
-                    new java.io.File(getFilesDir(), BG_TMP));
+                final java.io.File tmp0 = new java.io.File(getFilesDir(), BG_TMP);
+                final boolean ok = BgStore.saveOriginal(MainActivity.this, uris.get(0), tmp0);
+                final int dup = ok && uris.size() == 1
+                        ? BgDedup.findDuplicate(BgStore.list(MainActivity.this), tmp0) : -1;
+                if (ok) {
+                    // 预热：预览期间把现有图的哈希算好，点「应用」时不卡主线程
+                    new Thread(new Runnable() {
+                        @Override public void run() { BgDedup.warm(BgStore.list(MainActivity.this)); }
+                    }).start();
+                }
                 runOnUiThread(new Runnable() {
                     @Override public void run() {
-                        if (ok) {
+                        if (ok && dup >= 0) {
+                            uiBusy = false;
+                            Toast.makeText(MainActivity.this,
+                                    "这张已经添加过了（第 " + dup + " 张）", Toast.LENGTH_SHORT).show();
+                        } else if (ok) {
                             showBgPreview(uris, 0);
                         } else {
                             if (!overlayHasPage()) uiBusy = false;
@@ -2499,8 +2511,15 @@ public class MainActivity extends Activity {
         // 用掉当前这张：落盘 + 从待选移除，剩下的继续留在预览里
         ok.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                String name = applyBgPreview(pickFits.get(idx[0]));
-                if (name == null) return;
+                final java.io.File tmpNow = new java.io.File(getFilesDir(), BG_TMP);
+                int dup = BgDedup.findDuplicate(BgStore.list(MainActivity.this), tmpNow);
+                if (dup >= 0) {
+                    Toast.makeText(MainActivity.this,
+                            "这张已经添加过了（第 " + dup + " 张）", Toast.LENGTH_SHORT).show();
+                } else {
+                    String name = applyBgPreview(pickFits.get(idx[0]));
+                    if (name == null) return;
+                }
                 picks.remove(idx[0]);
                 pickFits.remove(idx[0]);
                 if (picks.isEmpty()) {
@@ -2523,16 +2542,24 @@ public class MainActivity extends Activity {
                 new Thread(new Runnable() {
                     @Override public void run() {
                         int added = 0;
+                        int skipped = 0;
                         for (int i = from; i < rest.size(); i++) {
                             java.io.File tmp = new java.io.File(getFilesDir(), BG_TMP);
                             if (!BgStore.saveOriginal(MainActivity.this, rest.get(i), tmp)) continue;
+                            if (BgDedup.findDuplicate(BgStore.list(MainActivity.this), tmp) >= 0) {
+                                skipped++;
+                                continue;
+                            }
                             if (applyBgFromTmp(restFits.get(i)) != null) added++;
                         }
                         final int n = added;
+                        final int m = skipped;
                         runOnUiThread(new Runnable() {
                             @Override public void run() {
                                 Toast.makeText(MainActivity.this,
-                                        n > 0 ? ("已加入 " + n + " 张") : "没有可加入的图片",
+                                        (n > 0 || m > 0)
+                                                ? ("已加入 " + n + " 张" + (m > 0 ? "，跳过 " + m + " 张重复" : ""))
+                                                : "没有可加入的图片",
                                         Toast.LENGTH_SHORT).show();
                                 render();
                             }
