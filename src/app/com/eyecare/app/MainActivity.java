@@ -9064,7 +9064,8 @@ public class MainActivity extends Activity {
             LinearLayout grid = new LinearLayout(this);
             grid.setOrientation(LinearLayout.VERTICAL);
             grid.setPadding(0, dp(FS_TINY), 0, 0);
-            int cells = files.size() + 2;
+            final boolean sel = selecting[0];
+            int cells = files.size() + (sel ? 0 : 2);
             for (int start = 0; start < cells; start += 4) {
                 LinearLayout line = new LinearLayout(this);
                 line.setOrientation(LinearLayout.HORIZONTAL);
@@ -9072,9 +9073,10 @@ public class MainActivity extends Activity {
                 grid.addView(line, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
                 for (int col = 0; col < 4; col++) {
                     int idx = start + col;
-                    LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, 0, 1f);
+                    if (idx >= cells) break;
+                    LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(cellPx, cellPx);
                     if (col > 0) clp.leftMargin = dp(6);
-                    if (idx == 0) {
+                    if (!sel && idx == 0) {
                         FrameLayout cell = squareCell();
                         cell.setLayoutParams(clp);
                         GradientDrawable d = new GradientDrawable();
@@ -9092,10 +9094,9 @@ public class MainActivity extends Activity {
                             build[0].run();
                         });
                         line.addView(cell);
-                    } else if (idx == cells - 1) {
+                    } else if (!sel && idx == cells - 1) {
                         FrameLayout cell = squareCell();
                         cell.setLayoutParams(clp);
-                        cell.setVisibility(selecting[0] ? View.GONE : View.VISIBLE);
                         GradientDrawable d = new GradientDrawable();
                         d.setCornerRadius(dp(8));
                         d.setColor(SOFT);
@@ -9109,10 +9110,9 @@ public class MainActivity extends Activity {
                             pickBgImage();
                         });
                         line.addView(cell);
-                    } else if (idx > cells - 1) {
-                        line.addView(new View(this), clp);
                     } else {
-                        final java.io.File f = files.get(idx - 1);
+                        int fi = sel ? idx : idx - 1;
+                        final java.io.File f = files.get(fi);
                         final String name = f.getName();
                         FrameLayout cell = squareCell();
                         cell.setLayoutParams(clp);
@@ -9123,8 +9123,8 @@ public class MainActivity extends Activity {
                         if (thumb != null) iv.setImageBitmap(thumb);
                         cell.addView(iv);
                         roundClip(cell, FS_TINY);
-                        boolean current = !selecting[0] && curImg && name.equals(cur);
-                        boolean checked = selecting[0] && picked.contains(name);
+                        boolean current = !sel && curImg && name.equals(cur);
+                        boolean checked = sel && picked.contains(name);
                         if (current || checked) addPreviewTick(cell);
                         iv.setOnClickListener(v -> {
                             if (selecting[0]) {
@@ -9151,7 +9151,7 @@ public class MainActivity extends Activity {
                             }
                             return true;
                         });
-                        if (!selecting[0]) {
+                        if (!sel) {
                             ImageView close = icon(R.drawable.ic_close, -1, FS_TINY);
                             close.setPadding(dp(5), dp(5), dp(5), dp(5));
                             GradientDrawable cd = bg(0xA6000000, 8f);
@@ -9187,18 +9187,6 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, -2);
                 dlp.topMargin = dp(FS_TINY);
                 body.addView(del, dlp);
-                View div = divider();
-                LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(-1, 1);
-                vlp.topMargin = dp(16);
-                body.addView(div, vlp);
-                TextView clear = tv("清空全部背景图…", 12f, ERROR, false);
-                clear.setGravity(Gravity.CENTER);
-                clear.setPadding(dp(FS_TINY), dp(8), dp(FS_TINY), dp(8));
-                clear.setBackground(ripple(CHIP, 12));
-                clear.setOnClickListener(v -> confirmBgDelete(new java.util.ArrayList<>(files)));
-                LinearLayout.LayoutParams clp2 = new LinearLayout.LayoutParams(-1, -2);
-                clp2.topMargin = dp(6);
-                body.addView(clear, clp2);
                 return;
             }
             if (files.isEmpty()) {
