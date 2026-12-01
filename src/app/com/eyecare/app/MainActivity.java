@@ -8623,7 +8623,6 @@ public class MainActivity extends Activity {
         // 提醒页：预览置顶，显示项合成一排多选；背景网格移到独立页。
         LinearLayout c9 = card();
         if (fullMode) {
-            final String curBg = cfg.breakBg == null ? "" : cfg.breakBg;
             final java.util.List<java.io.File> bgList = BgStore.list(this);
             final String curName = cfg.bgCurrent == null ? "" : cfg.bgCurrent;
             final String styleNow = cfg.uiStyle == null ? "full" : cfg.uiStyle;
@@ -8655,19 +8654,11 @@ public class MainActivity extends Activity {
             }
             c9.addView(headerRow(new BellIcon(BODY), "提醒页", styleSeg));
 
-            // 舞台：预览居中完整显示，整页/卡片两种模式都在框内等比缩放
-            LinearLayout stage = new LinearLayout(this);
-            stage.setOrientation(LinearLayout.HORIZONTAL);
-            stage.setGravity(Gravity.CENTER);
-            GradientDrawable stageBg = new GradientDrawable();
-            stageBg.setCornerRadius(dp(R_MINI));
-            stageBg.setColor(SOFT);
-            stage.setBackground(stageBg);
-            stage.addView(reminderPreview(cfg, curBg, curName));
+            // 舞台：相册式轮播，主图居中、左右露出相邻图；滑动落定后切换当前背景
             LinearLayout.LayoutParams stageLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, dp(168));
             stageLp.topMargin = dp(12);
-            c9.addView(stage, stageLp);
+            c9.addView(new PreviewCarousel(cfg, bgList, curName).build(), stageLp);
 
             // 两个动作等宽并排：短词不再被拉成通栏
             LinearLayout acts = new LinearLayout(this);
@@ -10687,6 +10678,251 @@ public class MainActivity extends Activity {
         textLayer.setImageBitmap(textBmp);
         box.addView(textLayer, new FrameLayout.LayoutParams(-1, -1));
         return box;
+    }
+
+    /** 预览页尺寸（只探边界、不解码），与 reminderPreview 的取尺寸规则一致。 */
+    private int[] previewSize(Config cfg, File file) {
+        int maxH = dp(154);
+        int maxW = Math.min(dp(272), Math.max(dp(120), Ui.wPx(this) - Ui.gutter(this) * 2 - dp(56)));
+        int w;
+        int h;
+        if ("card".equals(cfg.uiStyle)) {
+            w = dp(168);
+            h = dp(132);
+            if (file != null && file.exists()) {
+                android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+                o.inJustDecodeBounds = true;
+                android.graphics.BitmapFactory.decodeFile(file.getAbsolutePath(), o);
+                if (o.outWidth > 0 && o.outHeight > 0) {
+                    float aspect = (float) o.outWidth / (float) o.outHeight;
+                    int needH = Math.round((float) maxW / aspect);
+                    if (needH > maxH) {
+                        w = Math.round((float) maxH * aspect);
+                        h = maxH;
+                    } else {
+                        w = maxW;
+                        h = needH;
+                    }
+                    w = Math.max(dp(44), Math.min(maxW, w));
+                    h = Math.max(dp(44), Math.min(maxH, h));
+                }
+            }
+        } else {
+            h = maxH;
+            w = Math.round((float) maxH * 76.0f / 169.0f);
+        }
+        return new int[]{w, h};
+    }
+
+    /**
+     * 提醒页预览的相册式轮播：主图居中、左右露出相邻图的一部分。
+     * 页面按窗口懒加载（当前 ±2 张），远离的回收，避免 100 张背景一次性解码；
+     * 滑动停稳后把停留的那张写成当前背景（默认页 = 纯色背景）。
+     */
+    private final class PreviewCarousel {
+        private final Config cfg;
+        private final List<String> names = new ArrayList<String>();
+        private final FrameLayout stage;
+        private final HorizontalScrollView hsv;
+        private final LinearLayout row;
+        private final List<FrameLayout> pages = new ArrayList<FrameLayout>();
+        private final int gap = dp(8);
+        private int applied;
+        private final Runnable snapR = new Runnable() {
+            @Override public void run() { snapTo(nearest(), true); }
+        };
+
+        PreviewCarousel(Config cfg, List<File> list, String curName) {
+            this.cfg = cfg;
+            names.add(null);
+            for (int i = 0; i < list.size(); i++) names.add(list.get(i).getName());
+            applied = 0;
+            if ("img".equals(cfg.breakBg) && curName != null) {
+                for (int i = 1; i < names.size(); i++) {
+                    if (names.get(i).equals(curName)) {
+                        applied = i;
+                        break;
+                    }
+                }
+            }
+
+            stage = new FrameLayout(MainActivity.this);
+            stage.setClipChildren(false);
+            stage.setClipToPadding(false);
+            GradientDrawable sbg = new GradientDrawable();
+            sbg.setCornerRadius(dp(R_MINI));
+            sbg.setColor(SOFT);
+            stage.setBackground(sbg);
+
+            hsv = new HorizontalScrollView(MainActivity.this);
+            hsv.setHorizontalScrollBarEnabled(false);
+            hsv.setVerticalScrollBarEnabled(false);
+            hsv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            hsv.setClipToPadding(false);
+            hsv.setClipChildren(false);
+            hsv.setFillViewport(false);
+
+            row = new LinearLayout(MainActivity.this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setClipChildren(false);
+
+            for (int i = 0; i < names.size(); i++) {
+                File f = i == 0 ? null : list.get(i - 1);
+                int[] sz = previewSize(cfg, f);
+                FrameLayout page = new FrameLayout(MainActivity.this);
+                page.setClipChildren(false);
+                GradientDrawable pg = new GradientDrawable();
+                pg.setCornerRadius(dp(12));
+                pg.setColor(SOFT);
+                pg.setStroke(Math.max(1, dp(1)), DIVIDER);
+                page.setBackground(pg);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(sz[0], sz[1]);
+                if (i < names.size() - 1) lp.rightMargin = gap;
+                row.addView(page, lp);
+                pages.add(page);
+                final int idx = i;
+                page.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) { snapTo(idx, true); }
+                });
+            }
+
+            hsv.addView(row, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT));
+            stage.addView(hsv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT));
+            hsv.setOnScrollChangeListener(new View.OnScrollChangeListener() {
+                @Override public void onScrollChange(View v, int x, int y, int ox, int oy) {
+                    updateVisuals();
+                    ensureWindow(nearest());
+                    uiH.removeCallbacks(snapR);
+                    uiH.postDelayed(snapR, 160);
+                }
+            });
+        }
+
+        FrameLayout build() {
+            hsv.post(new Runnable() {
+                @Override public void run() {
+                    if (hsv.getWidth() <= 0) {
+                        hsv.post(this);
+                        return;
+                    }
+                    int half = hsv.getWidth() / 2;
+                    row.setPadding(half, 0, half, 0);
+                    row.post(new Runnable() {
+                        @Override public void run() {
+                            ensureWindow(applied);
+                            hsv.scrollTo(targetX(applied), 0);
+                            updateVisuals();
+                            hsv.post(new Runnable() {
+                                @Override public void run() {
+                                    if (nearest() != applied) hsv.scrollTo(targetX(applied), 0);
+                                    updateVisuals();
+                                }
+                            });
+                        }
+                    });
+                }
+            });
+            return stage;
+        }
+
+        /** 第 i 页中心在 row 内的 x（按页面宽度直接推算，不依赖布局是否已完成）。 */
+        private int pageCenterX(int i) {
+            int x = row.getPaddingLeft();
+            for (int k = 0; k < i; k++) {
+                LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) pages.get(k).getLayoutParams();
+                x += lp.width + lp.rightMargin;
+            }
+            LinearLayout.LayoutParams li = (LinearLayout.LayoutParams) pages.get(i).getLayoutParams();
+            return x + li.width / 2;
+        }
+
+        private int contentWidth() {
+            int x = row.getPaddingLeft() + row.getPaddingRight();
+            for (int k = 0; k < pages.size(); k++) {
+                LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) pages.get(k).getLayoutParams();
+                x += lp.width + lp.rightMargin;
+            }
+            return x;
+        }
+
+        private int targetX(int i) {
+            int x = pageCenterX(i) - hsv.getWidth() / 2;
+            int max = Math.max(0, contentWidth() - hsv.getWidth());
+            if (x < 0) x = 0;
+            if (x > max) x = max;
+            return x;
+        }
+
+        private int nearest() {
+            int center = hsv.getScrollX() + hsv.getWidth() / 2;
+            int best = 0;
+            int bestD = Integer.MAX_VALUE;
+            for (int i = 0; i < pages.size(); i++) {
+                int d = Math.abs(pageCenterX(i) - center);
+                if (d < bestD) {
+                    bestD = d;
+                    best = i;
+                }
+            }
+            return best;
+        }
+
+        private void snapTo(int i, boolean animate) {
+            ensureWindow(i);
+            int x = targetX(i);
+            if (animate) hsv.smoothScrollTo(x, 0);
+            else hsv.scrollTo(x, 0);
+            apply(i);
+        }
+
+        private void apply(int i) {
+            if (i == applied) return;
+            applied = i;
+            if (i == 0) put("breakBg", "");
+            else put("bgCurrent", names.get(i), "breakBg", "img");
+        }
+
+        private void updateVisuals() {
+            int center = hsv.getScrollX() + hsv.getWidth() / 2;
+            int half = Math.max(1, hsv.getWidth() / 2);
+            for (int i = 0; i < pages.size(); i++) {
+                FrameLayout p = pages.get(i);
+                float t = Math.abs(pageCenterX(i) - center) / (float) half;
+                if (t > 1f) t = 1f;
+                p.setAlpha(1f - 0.45f * t);
+                float s = 1f - 0.06f * t;
+                p.setScaleX(s);
+                p.setScaleY(s);
+            }
+        }
+
+        private void ensureWindow(int center) {
+            int last = pages.size() - 1;
+            for (int i = Math.max(0, center - 2); i <= Math.min(last, center + 2); i++) {
+                materialize(i);
+            }
+            for (int i = 0; i <= last; i++) {
+                if (Math.abs(i - center) > 4) recycle(i);
+            }
+        }
+
+        private void materialize(int i) {
+            if (i < 0 || i >= pages.size()) return;
+            FrameLayout p = pages.get(i);
+            if (p.getChildCount() > 0) return;
+            View pv = i == 0 ? reminderPreview(cfg, "", "") : reminderPreview(cfg, "img", names.get(i));
+            p.addView(pv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+
+        private void recycle(int i) {
+            if (i < 0 || i >= pages.size()) return;
+            FrameLayout p = pages.get(i);
+            if (p.getChildCount() > 0) p.removeAllViews();
+        }
     }
 
     private void addPreviewTick(FrameLayout parent) {
