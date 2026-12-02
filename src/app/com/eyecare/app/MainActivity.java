@@ -1133,6 +1133,30 @@ public class MainActivity extends Activity {
         v.setClickable(true);
     }
 
+    /** 合并列表卡内的细分隔线：贴行间距，不像整卡分隔那样留大空白 */
+    private View listDivider() {
+        View v = new View(this);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(0.6f)));
+        lp.topMargin = dp(2);
+        lp.bottomMargin = dp(2);
+        v.setLayoutParams(lp);
+        v.setBackgroundColor(DIVIDER);
+        return v;
+    }
+
+    /** 子 View 在 col 里的纵向位置（用于滚动到嵌套卡片内部的行） */
+    private int colTopOf(View v) {
+        int y = 0;
+        View cur = v;
+        while (cur != null && cur != col) {
+            y += cur.getTop();
+            android.view.ViewParent p = cur.getParent();
+            cur = (p instanceof View) ? (View) p : null;
+        }
+        return y;
+    }
+
     private View divider() {
         View v = new View(this);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -1556,6 +1580,20 @@ public class MainActivity extends Activity {
         if (Config.load(this, null).enabled) Scheduler.schedule(this, next);
     }
 
+    /** 秒数转「5 分钟 / 20 秒 / 1 分 30 秒 / 2 小时 10 分」，替代易混淆的 5:00 */
+    private String durText(int sec) {
+        int s = Math.max(0, sec);
+        if (s >= 3600) {
+            int h = s / 3600, m = (s % 3600) / 60;
+            return m == 0 ? h + " 小时" : h + " 小时 " + m + " 分";
+        }
+        if (s >= 60) {
+            int m = s / 60, r = s % 60;
+            return r == 0 ? m + " 分钟" : m + " 分 " + r + " 秒";
+        }
+        return s + " 秒";
+    }
+
     /**
      * 节奏卡片：间隔、休息各占一整行（标签在左、− 值 + 在右），
      * 数值按长度自动缩字号，长时不会折行也不会把 + 挤出屏幕。
@@ -1568,11 +1606,12 @@ public class MainActivity extends Activity {
         final int[] iv = {Math.max(ReminderService.INT_MIN, Math.min(ReminderService.INT_MAX, intervalSec))};
         final TextView iLabel = tv("间隔", FS_ROW, BODY, false);
         final TextView iVal = tv("", FS_VALUE, TITLE, false);
+        iVal.setFontFeatureSettings("tnum");
         final Runnable iShow = new Runnable() {
             @Override public void run() {
                 int tier = Util.durTier(iv[0]);
-                iLabel.setText(tier == 0 ? "间隔（秒）" : (tier == 1 ? "间隔（分）" : "间隔（时）"));
-                String t = Util.durClock(iv[0]);
+                iLabel.setText("间隔");
+                String t = durText(iv[0]);
                 iVal.setText(t);
                 iVal.setTextSize(t.length() >= 8 ? 17 : (t.length() >= 7 ? 19 : 22));
             }
@@ -1612,11 +1651,12 @@ public class MainActivity extends Activity {
         final int[] bv = {Math.max(ReminderService.BK_MIN, Math.min(ReminderService.BK_MAX, breakSec))};
         final TextView bLabel = tv("休息", FS_ROW, BODY, false);
         final TextView bVal = tv("", FS_VALUE, TITLE, false);
+        bVal.setFontFeatureSettings("tnum");
         final Runnable bShow = new Runnable() {
             @Override public void run() {
                 int tier = Util.durTier(bv[0]);
-                bLabel.setText(tier == 0 ? "休息（秒）" : (tier == 1 ? "休息（分）" : "休息（时）"));
-                String t = Util.durClock(bv[0]);
+                bLabel.setText("休息");
+                String t = durText(bv[0]);
                 bVal.setText(t);
                 bVal.setTextSize(t.length() >= 8 ? 17 : (t.length() >= 7 ? 19 : 22));
             }
@@ -8550,20 +8590,26 @@ public class MainActivity extends Activity {
         heroNext.setPadding(0, dp(1), 0, 0);
         c1.addView(heroNext);
 
+        // 权限缺失提示条：放在页面顶部、主卡之上；正常时不出现
+        LinearLayout permBar = null;
         if (permNow.miss > 0) {
-            View permLine = new View(this);
-            LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
-            plp.topMargin = dp(10);
-            permLine.setLayoutParams(plp);
-            permLine.setBackgroundColor(DIVIDER);
-            c1.addView(permLine);
-
-            TextView warnTv = tv("缺 " + permNow.miss + " 项权限 · 去授权 ›", FS_CAPTION,
-                    Color.parseColor("#C0504D"), true);
-            warnTv.setPadding(0, dp(8), 0, 0);
-            warnTv.setBackground(ripple(0x00000000, R_SMALL));
-            warnTv.setOnClickListener(new View.OnClickListener() {
+            permBar = new LinearLayout(this);
+            permBar.setOrientation(LinearLayout.HORIZONTAL);
+            permBar.setGravity(Gravity.CENTER_VERTICAL);
+            permBar.setPadding(dp(12), dp(9), dp(12), dp(9));
+            permBar.setBackground(ripple(dark ? 0x33F2C66D : 0xFFFFF3DA, R_SMALL));
+            int amber = Color.parseColor(dark ? "#F2C66D" : "#8A5A00");
+            permBar.addView(icon(R.drawable.ic_warning, amber, 15),
+                    new LinearLayout.LayoutParams(dp(16), dp(16)));
+            TextView warnTv = tv("缺 " + permNow.miss + " 项权限 · 去授权", FS_CAPTION, amber, true);
+            warnTv.setPadding(dp(8), 0, 0, 0);
+            warnTv.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            permBar.addView(warnTv);
+            ImageView pArrow = icon(R.drawable.ic_chevron_down, amber, 14);
+            pArrow.setRotation(-90f);
+            permBar.addView(pArrow);
+            permBar.setClickable(true);
+            permBar.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
                     // 只带路到应用内清单；开哪一项由用户自己选
                     showPerm = true;
@@ -8571,7 +8617,6 @@ public class MainActivity extends Activity {
                     render();
                 }
             });
-            c1.addView(warnTv);
         }
         col.addView(c1);
         refreshStatus();
@@ -8714,23 +8759,20 @@ public class MainActivity extends Activity {
 
         // 低频入口各自独立成行，避免把两件事挤在同一张卡里。
         int wlTotal = cfg.whitelist.size();
-        LinearLayout cDnd = card();
+        // 低频入口合并成一张「更多」列表卡，避免四张同权重小卡
         String dndSub = wlTotal > 0 ? (wlTotal + " 个应用") : "选择应用";
         dndSub += cfg.quietOn
                 ? (" · " + Config.daysLabel(cfg.quietDays) + " " + quietRangeText(cfg))
                 : " · 未开启";
-        cDnd.addView(entryRow(R.drawable.ic_moon, "免打扰", dndSub,
-                new Runnable() {
-                    @Override public void run() { openQuietPage(); }
-                }));
-        col.addView(cDnd);
-
-        LinearLayout cUsage = card();
-        cUsage.addView(entryRow(R.drawable.ic_list, "用眼数据",
+        LinearLayout cMore = card();
+        cMore.addView(entryRow(R.drawable.ic_moon, "免打扰", dndSub, new Runnable() {
+            @Override public void run() { openQuietPage(); }
+        }));
+        cMore.addView(listDivider());
+        cMore.addView(entryRow(R.drawable.ic_list, "用眼数据",
                 "屏幕时间 · 连续用眼 · 休息完成率", new Runnable() {
                     @Override public void run() { openUsagePanel(); }
                 }));
-        col.addView(cUsage);
 
         // 提醒页：预览置顶，显示项合成一排多选；背景网格移到独立页。
         LinearLayout c9 = card();
@@ -8974,12 +9016,11 @@ public class MainActivity extends Activity {
             copyHr.setLayoutParams(copyHrLp);
             copyHr.setBackgroundColor(DIVIDER);
             ctrls.addView(copyHr);
-            ctrls.addView(advFoldRow(R.drawable.ic_edit, "文字设置", "提醒页显示文字", showCopy, FS_BASE,
-                    new Runnable() {
-                        @Override public void run() { showCopy = !showCopy; render(); }
-                    }));
-            if (showCopy) {
-                ctrls.addView(divider());
+            // 文字设置：不再做第二层折叠，直接在「调整显示」里展开
+            ctrls.addView(divider());
+            ctrls.addView(tv("文字设置", FS_ROW, TITLE, true));
+            ctrls.addView(tv("提醒页显示文字", FS_CAPTION, BODY, false));
+            {
                 ctrls.addView(tv("标题", FS_CAPTION, BODY, false));
                 EditText et1 = editText(cfg.title);
                 et1.addTextChangedListener(new TextWatcher() {
@@ -9021,20 +9062,21 @@ public class MainActivity extends Activity {
                 ? "休息一次后出现在这里"
                 : "共 " + all.size() + " 次"
                     + (todaySum > 0 ? " · 今天休息 " + Util.durBrief(todaySum) : "");
-        LinearLayout cHist = card();
-        cHist.addView(entryRow(R.drawable.ic_clock, "历史记录", histSub, new Runnable() {
+        cMore.addView(listDivider());
+        cMore.addView(entryRow(R.drawable.ic_clock, "历史记录", histSub, new Runnable() {
             @Override public void run() { openHistoryPage(); }
         }));
-        col.addView(cHist);
 
         // 底部：权限与后台运行，不设章节标题，保持安静
         final PermState P = permNow;
-        LinearLayout cAdv = card();
-        cAdv.addView(advFoldRow(R.drawable.ic_shield, "权限设置",
+        cMore.addView(listDivider());
+        LinearLayout cAdv = cMore;
+        LinearLayout permFold = advFoldRow(R.drawable.ic_shield, "权限设置",
                 P.miss > 0 ? "还差 " + P.miss + " 项权限 · 后台运行" : "通知、悬浮窗、无障碍 · 后台运行",
                 showPerm, FS_CARD, new Runnable() {
                     @Override public void run() { showPerm = !showPerm; render(); }
-                }));
+                });
+        cAdv.addView(permFold);
         if (showPerm) {
             if (P.miss > 0) {
                 LinearLayout warnRow = new LinearLayout(this);
@@ -9104,10 +9146,10 @@ public class MainActivity extends Activity {
 
         if (jumpToPerm) {
             jumpToPerm = false;
-            final View target = cAdv;
+            final View target = permFold;
             col.post(new Runnable() {
                 @Override public void run() {
-                    if (sv != null) sv.smoothScrollTo(0, Math.max(0, target.getTop() - dp(6)));
+                    if (sv != null) sv.smoothScrollTo(0, Math.max(0, colTopOf(target) - dp(6)));
                 }
             });
         }
@@ -9115,15 +9157,19 @@ public class MainActivity extends Activity {
         // 统一重排：View 对象不变，只换顺序，常用项靠前、低频项沉底
         col.removeAllViews();
         col.addView(hRow);   // 标题
-        col.addView(c1);     // 主卡：总开关 + 倒计时 + 权限提示
+        if (permBar != null) {
+            LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            barLp.bottomMargin = dp(10);
+            permBar.setLayoutParams(barLp);
+            col.addView(permBar);   // 权限提示条
+        }
+        col.addView(c1);     // 主卡：总开关 + 倒计时
         col.addView(c2);     // 节奏
         col.addView(c3);     // 提醒方式
         if (cRest != null) col.addView(cRest);   // 休息时
         if (fullMode) col.addView(c9);   // 提醒页（预览 + 样式 + 背景入口）
-        col.addView(cDnd);    // 免打扰入口
-        col.addView(cUsage);  // 用眼数据入口
-        col.addView(cHist);   // 历史记录入口
-        col.addView(cAdv);    // 权限 / 后台运行
+        col.addView(cMore);   // 更多：免打扰 / 用眼数据 / 历史 / 权限
 
         // 所有改动都即时落盘（各控件自己保存），因此不再需要「已保存」按钮
         // 重建视图后在布局阶段就把滚动位置放回去（早于绘制），避免点一下开关屏幕先跳到顶部闪一下
