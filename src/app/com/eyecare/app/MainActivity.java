@@ -4907,10 +4907,10 @@ public class MainActivity extends Activity {
             if (getParent() == null) return;
             step = s;
             bubble.setText(s == 0
-                    ? "1 / 3\n\n点画面里的字就能选中，比如这个大数字；拖动移动，两指缩放。\n轻点继续"
+                    ? "1 / 3\n\n点按画面中的文字即可选中；拖动可调整位置，双指可缩放大小。"
                     : s == 1
-                    ? "2 / 3\n\n在底栏切换要调整的段落：数字、标题或文案。\n轻点继续"
-                    : "3 / 3\n\n改完点「✓ 完成」保存；左上角「✕」不保存。\n轻点开始");
+                    ? "2 / 3\n\n通过底部工具栏可切换需要调整的段落：数字、标题或文案。"
+                    : "3 / 3\n\n完成编辑后点按「✓ 完成」保存；点按左上角「✕」不保存。");
             post(new Runnable() {
                 @Override public void run() { layoutStep(); }
             });
