@@ -790,10 +790,10 @@ public class MainActivity extends Activity {
 
     // 字号阶梯（第二步已收档）：只保留 11 / 12 / 14 / 17 / 20 / 24 / 40 七档。
     // 旧值按最近档并入：9·10·10.5→11、11.5·12·12.5→12、13·13.5·14→14、14.5·15·16·16.5→17、18·20·22→20、24·26→24。
-    private static final float FS_TINY = 10f;    // 副文小字（个别卡片：提醒方式）
-    private static final float FS_MICRO = 11f;   // 微型标签（并入诊断档）
-    private static final float FS_DIAG = 11f;    // 诊断、元信息
-    private static final float FS_CAPTION = 12f; // 副文、说明
+    private static final float FS_TINY = 10f;    // 仅作间距单位（10dp 小间距，历史遗留）
+    private static final float FS_MICRO = 11.5f; // 微型标签、芯片
+    private static final float FS_DIAG = 11.5f;  // 诊断、元信息
+    private static final float FS_CAPTION = 11.5f; // 副文、说明
     private static final float FS_BODY_S = 12f;  // 正文（小）
     private static final float FS_LABEL = 12f;   // 行内标签
     private static final float FS_ROW = 14f;     // 紧凑行标题
@@ -807,8 +807,8 @@ public class MainActivity extends Activity {
     private static final float FS_VALUE = 20f;   // 步进器数值
     private static final float FS_H2 = 17f;      // 大标题
     private static final float FS_LG = 20f;      // 图标字符
-    private static final float FS_S10 = 11f;     // 极小标签（并入诊断档）
-    private static final float FS_S9 = 11f;      // 极小提示（并入诊断档）
+    private static final float FS_S10 = 11.5f;     // 极小标签（并入诊断档）
+    private static final float FS_S9 = 11.5f;      // 极小提示（并入诊断档）
     private static final float FS_HEAD = 24f;    // 页面标题
     private static final float FS_PAGE = 24f;    // 首页大标题
     private static final float FS_COUNT = 40f;   // 倒计时
@@ -1034,7 +1034,7 @@ public class MainActivity extends Activity {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         tlp.leftMargin = dp(10);
         text.setLayoutParams(tlp);
-        text.addView(tv(title, FS_BASE, TITLE, true));
+        text.addView(tv(title, FS_CARD, TITLE, true));
         text.addView(tv(sub, FS_CAPTION, BODY, false));
         r.addView(text);
         ImageView arrow = icon(R.drawable.ic_chevron_down, BODY, 16);
@@ -1048,7 +1048,7 @@ public class MainActivity extends Activity {
 
     /** 高级卡内的折叠行：标题 + 副文 + 上下箭头，点整行展开。 */
     private LinearLayout advFoldRow(int iconRes, String title, String sub, boolean expanded,
-                                    final Runnable action) {
+                                    float titleFp, final Runnable action) {
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.HORIZONTAL);
         r.setGravity(Gravity.CENTER_VERTICAL);
@@ -1061,7 +1061,7 @@ public class MainActivity extends Activity {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         tlp.leftMargin = dp(10);
         text.setLayoutParams(tlp);
-        text.addView(tv(title, FS_BASE, TITLE, true));
+        text.addView(tv(title, titleFp, TITLE, true));
         text.addView(tv(sub, FS_CAPTION, BODY, false));
         r.addView(text);
         r.addView(icon(expanded ? R.drawable.ic_chevron_up : R.drawable.ic_chevron_down, BODY, 16));
@@ -8605,7 +8605,7 @@ public class MainActivity extends Activity {
         // 当前模式说明放在分段控件正下方（两种模式各一句），与下面的开关用一条淡线隔开
         TextView modeHint = tv("overlay".equals(cfg.mode)
                 ? "全屏盖在当前应用上倒计时，不切应用"
-                : "只发通知，不打断当前操作", FS_TINY, BODY, false);
+                : "只发通知，不打断当前操作", FS_CAPTION, BODY, false);
         modeHint.setPadding(0, dp(2), 0, 0);
         c3.addView(modeHint);
 
@@ -8677,7 +8677,7 @@ public class MainActivity extends Activity {
             mediaRow.addView(mainSw);
             cRest.addView(mediaRow);
 
-            TextView mediaSub = tv("暂停抖音、B站、音乐等", FS_TINY, BODY, false);
+            TextView mediaSub = tv("暂停抖音、B站、音乐等；直播、游戏内音频除外", FS_CAPTION, BODY, false);
             mediaSub.setPadding(0, dp(2), 0, 0);
             mText.addView(mediaSub);
 
@@ -8706,7 +8706,7 @@ public class MainActivity extends Activity {
                 }
             }));
             cRest.addView(forceRow);
-            TextView forceSub = tv("开启后双击不会关闭", FS_TINY, BODY, false);
+            TextView forceSub = tv("开启后双击不关闭；可从常驻通知结束", FS_CAPTION, BODY, false);
             forceSub.setPadding(0, dp(3), 0, 0);
             fText.addView(forceSub);
         }
@@ -8731,47 +8731,6 @@ public class MainActivity extends Activity {
                     @Override public void run() { openUsagePanel(); }
                 }));
         col.addView(cUsage);
-
-        // 文字设置（可折叠）：与历史/权限入口使用同一套图标、字号与行距
-        LinearLayout c5 = card();
-        c5.addView(advFoldRow(R.drawable.ic_edit, "文字设置", "提醒页显示文字", showCopy,
-                new Runnable() {
-                    @Override public void run() { showCopy = !showCopy; render(); }
-                }));
-        if (showCopy) {
-            c5.addView(divider());
-            c5.addView(tv("标题", FS_CAPTION, BODY, false));
-            EditText et1 = editText(cfg.title);
-            final Config[] once1 = new Config[1];
-            et1.addTextChangedListener(new TextWatcher() {
-                @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
-                @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
-                @Override public void afterTextChanged(Editable s) {
-                    put("title", s.toString());
-                }
-            });
-            c5.addView(et1);
-            c5.addView(tv("说明文案", FS_CAPTION, BODY, false));
-            EditText et2 = editText(cfg.message);
-            et2.setMinLines(3);
-            et2.addTextChangedListener(new TextWatcher() {
-                @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
-                @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
-                @Override public void afterTextChanged(Editable s) {
-                    put("message", s.toString());
-                }
-            });
-            c5.addView(et2);
-            c5.addView(resetRow("恢复默认文案", new Runnable() {
-                @Override public void run() {
-                    put("title", "让眼睛休息一下",
-                            "message", "放下手机，眺望远处，让眼睛和肩颈都放松一下。休息片刻，我们再继续。");
-                    render();
-                }
-            }));
-
-        }
-        col.addView(c5);
 
         // 提醒页：预览置顶，显示项合成一排多选；背景网格移到独立页。
         LinearLayout c9 = card();
@@ -9007,6 +8966,50 @@ public class MainActivity extends Activity {
             }
 
             // 右栏只放操作；显示内容/切换/透明度统一收进「调整显示」，默认折叠
+            // 文字设置：原独立卡，收进「调整显示」，避免与提醒页入口重复
+            View copyHr = new View(this);
+            LinearLayout.LayoutParams copyHrLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
+            copyHrLp.topMargin = dp(12);
+            copyHr.setLayoutParams(copyHrLp);
+            copyHr.setBackgroundColor(DIVIDER);
+            ctrls.addView(copyHr);
+            ctrls.addView(advFoldRow(R.drawable.ic_edit, "文字设置", "提醒页显示文字", showCopy, FS_BASE,
+                    new Runnable() {
+                        @Override public void run() { showCopy = !showCopy; render(); }
+                    }));
+            if (showCopy) {
+                ctrls.addView(divider());
+                ctrls.addView(tv("标题", FS_CAPTION, BODY, false));
+                EditText et1 = editText(cfg.title);
+                et1.addTextChangedListener(new TextWatcher() {
+                    @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+                    @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+                    @Override public void afterTextChanged(Editable s) {
+                        put("title", s.toString());
+                    }
+                });
+                ctrls.addView(et1);
+                ctrls.addView(tv("说明文案", FS_CAPTION, BODY, false));
+                EditText et2 = editText(cfg.message);
+                et2.setMinLines(3);
+                et2.addTextChangedListener(new TextWatcher() {
+                    @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+                    @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+                    @Override public void afterTextChanged(Editable s) {
+                        put("message", s.toString());
+                    }
+                });
+                ctrls.addView(et2);
+                ctrls.addView(resetRow("恢复默认文案", new Runnable() {
+                    @Override public void run() {
+                        put("title", "让眼睛休息一下",
+                                "message", "放下手机，眺望远处，让眼睛和肩颈都放松一下。休息片刻，我们再继续。");
+                        render();
+                    }
+                }));
+            }
+
             if (hasAdjust && showReminderSettings) {
                 c9.addView(ctrls);
             }
@@ -9029,7 +9032,7 @@ public class MainActivity extends Activity {
         LinearLayout cAdv = card();
         cAdv.addView(advFoldRow(R.drawable.ic_shield, "权限设置",
                 P.miss > 0 ? "还差 " + P.miss + " 项权限 · 后台运行" : "通知、悬浮窗、无障碍 · 后台运行",
-                showPerm, new Runnable() {
+                showPerm, FS_CARD, new Runnable() {
                     @Override public void run() { showPerm = !showPerm; render(); }
                 }));
         if (showPerm) {
@@ -9117,7 +9120,6 @@ public class MainActivity extends Activity {
         col.addView(c3);     // 提醒方式
         if (cRest != null) col.addView(cRest);   // 休息时
         if (fullMode) col.addView(c9);   // 提醒页（预览 + 样式 + 背景入口）
-        col.addView(c5);      // 文案与提示
         col.addView(cDnd);    // 免打扰入口
         col.addView(cUsage);  // 用眼数据入口
         col.addView(cHist);   // 历史记录入口
