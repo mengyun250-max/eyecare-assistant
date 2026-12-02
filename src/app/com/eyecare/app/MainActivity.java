@@ -1490,8 +1490,8 @@ public class MainActivity extends Activity {
      * 不用阴影/渐变，避免在设置页里抢眼。
      */
     private class EyeSwitch extends android.widget.CompoundButton {
-        private static final int TRACK_W_DP = 40;
-        private static final int TRACK_H_DP = 24;
+        private static final int TRACK_W_DP = 36;
+        private static final int TRACK_H_DP = 22;
         private static final int VIEW_W_DP = 44;
         private static final int VIEW_H_DP = 44;
         private static final long STATE_MS = D_FAST;   // 与动效令牌同一档
@@ -5513,6 +5513,10 @@ public class MainActivity extends Activity {
 
 
     private final java.util.ArrayList<View> overlayStack = new java.util.ArrayList<>();
+    private LinearLayout quietAppStrip;
+    private TextView quietAppCount;
+    private TextView quietAppAction;
+    private HorizontalScrollView quietAppScroll;
     private final java.util.ArrayList<Runnable> overlayHides = new java.util.ArrayList<>();
     private final java.util.ArrayList<String> overlayTokens = new java.util.ArrayList<>();
     private boolean overlayFullscreen;
@@ -12915,18 +12919,22 @@ public class MainActivity extends Activity {
         linearLayout4.setOrientation(0);
         linearLayout4.setGravity(16);
         linearLayout4.setPadding(0, dp(8.0f), 0, dp(8.0f));
-        linearLayout4.setMinimumHeight(dp(56.0f));
+        linearLayout4.setMinimumHeight(dp(48.0f));
         LinearLayout heroCol = new LinearLayout(this);
-        heroCol.setOrientation(1);
+        heroCol.setOrientation(0);
+        heroCol.setGravity(16);
         heroCol.addView(tv("免打扰", 14.0f, this.TITLE, true));
-        heroCol.addView(textViewTv3, new LinearLayout.LayoutParams(-2, -2));
+        textViewTv3.setSingleLine(true);
+        textViewTv3.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams statusLp = new LinearLayout.LayoutParams(0, -2, 1.0f);
+        statusLp.leftMargin = dp(8.0f);
+        heroCol.addView(textViewTv3, statusLp);
         linearLayout4.addView(heroCol, new LinearLayout.LayoutParams(0, -2, 1.0f));
         final EyeSwitch eyeSwitchSw = sw("免打扰时段开关", configLoad.quietOn, new CompoundButton.OnCheckedChangeListener() { // from class: com.eyecare.app.MainActivity.272
             @Override // android.widget.CompoundButton.OnCheckedChangeListener
             public void onCheckedChanged(CompoundButton compoundButton, boolean z) {
                 MainActivity.this.put("quietOn", Boolean.valueOf(z));
                 MainActivity.this.applyQuietSchedule();
-                MainActivity.this.render();
                 applyQuietStatus(textViewTv3, Config.load(MainActivity.this, null));
             }
         });
@@ -13036,17 +13044,16 @@ public class MainActivity extends Activity {
         linearLayout7.setPadding(dp(14.0f), 0, dp(14.0f), 0);
         linearLayout7.setMinimumHeight(dp(44.0f));
         linearLayout7.addView(tv("应用", 14.0f, this.TITLE, true));
-        final TextView appCount = tv("", 12.0f, this.BODY, false);
+        quietAppCount = tv("", 12.0f, this.BODY, false);
         LinearLayout.LayoutParams appCountLp = new LinearLayout.LayoutParams(-2, -2);
         appCountLp.leftMargin = dp(8.0f);
-        linearLayout7.addView(appCount, appCountLp);
+        linearLayout7.addView(quietAppCount, appCountLp);
         linearLayout7.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1.0f));
-        final TextView appAction = tv("管理 ›", 14.0f, this.ACCENT, true);
-        linearLayout7.addView(appAction);
+        quietAppAction = tv("管理 ›", 14.0f, this.ACCENT, true);
+        linearLayout7.addView(quietAppAction);
         linearLayout7.setOnClickListener(new View.OnClickListener() { // from class: com.eyecare.app.MainActivity.279
             @Override // android.view.View.OnClickListener
             public void onClick(View view) {
-                MainActivity.this.overlayCloseTop();
                 MainActivity.this.pickWhitelist();
             }
         });
@@ -13054,63 +13061,23 @@ public class MainActivity extends Activity {
         TextView appHint = tv("使用这些应用时不弹护眼提醒", 12.0f, this.BODY, false);
         appHint.setPadding(dp(14.0f), 0, dp(14.0f), dp(8.0f));
         linearLayout6.addView(appHint);
-        final HorizontalScrollView appScroll = new HorizontalScrollView(this);
-        appScroll.setHorizontalScrollBarEnabled(false);
-        appScroll.setOverScrollMode(2);
-        final LinearLayout appStrip = new LinearLayout(this);
-        appStrip.setOrientation(0);
-        appStrip.setPadding(dp(14.0f), 0, dp(12.0f), dp(12.0f));
-        appScroll.addView(appStrip, new FrameLayout.LayoutParams(-2, -2));
-        linearLayout6.addView(appScroll);
-        PackageManager packageManager = getPackageManager();
-        ArrayList<String> arrayList = new ArrayList();
-        if (configLoad.whitelist != null) {
-            arrayList.addAll(configLoad.whitelist);
-        }
-        for (int i = 0; i < arrayList.size(); i++) {
-            final String str = arrayList.get(i);
-            ImageView appIcon = new ImageView(this);
-            appIcon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-            GradientDrawable appIconBg = new GradientDrawable();
-            appIconBg.setCornerRadius(dp(8.0f));
-            appIconBg.setColor(this.SOFT);
-            appIcon.setBackground(appIconBg);
-            appIcon.setClipToOutline(true);
-            String strValueOf;
-            try {
-                appIcon.setImageDrawable(packageManager.getApplicationIcon(str));
-                strValueOf = String.valueOf(packageManager.getApplicationLabel(packageManager.getApplicationInfo(str, 0)));
-            } catch (Exception unused) {
-                strValueOf = str;
-            }
-            appIcon.setContentDescription(strValueOf + "，长按移除");
-            LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(32.0f), dp(32.0f));
-            iconLp.rightMargin = dp(8.0f);
-            appIcon.setOnLongClickListener(new View.OnLongClickListener() {
-                @Override // android.view.View.OnLongClickListener
-                public boolean onLongClick(View view) {
-                    view.performHapticFeedback(0);
-                    Config c = Config.load(MainActivity.this, null);
-                    HashSet<String> set = new HashSet<>();
-                    if (c.whitelist != null) {
-                        set.addAll(c.whitelist);
-                    }
-                    set.remove(str);
-                    MainActivity.this.put("whitelist", set);
-                    MainActivity.this.render();
-                    MainActivity.this.overlayCloseTop();
-                    MainActivity.this.openQuietPage();
-                    return true;
-                }
-            });
-            appStrip.addView(appIcon, iconLp);
-        }
-        appScroll.setVisibility(arrayList.isEmpty() ? 8 : 0);
-        appStrip.post(new Runnable() { // from class: com.eyecare.app.MainActivity.280
+        quietAppScroll = new HorizontalScrollView(this);
+        quietAppScroll.setHorizontalScrollBarEnabled(false);
+        quietAppScroll.setOverScrollMode(2);
+        quietAppStrip = new LinearLayout(this);
+        quietAppStrip.setOrientation(0);
+        quietAppStrip.setPadding(dp(14.0f), 0, dp(12.0f), dp(12.0f));
+        quietAppScroll.addView(quietAppStrip, new FrameLayout.LayoutParams(-2, -2));
+        linearLayout6.addView(quietAppScroll);
+        renderQuietApps(configLoad);
+        quietAppStrip.post(new Runnable() { // from class: com.eyecare.app.MainActivity.280
             @Override // java.lang.Runnable
             public void run() {
-                for (int i = 0; i < appStrip.getChildCount(); i++) {
-                    View childAt = appStrip.getChildAt(i);
+                for (int i = 0; i < quietAppStrip.getChildCount(); i++) {
+                    View childAt = quietAppStrip.getChildAt(i);
+                    if (childAt.getVisibility() != 0) {
+                        continue;
+                    }
                     childAt.setAlpha(0.0f);
                     childAt.setTranslationY(MainActivity.this.dp(6.0f));
                     childAt.animate().alpha(1.0f).translationY(0.0f).setStartDelay(((long) i) * 35).setDuration(MainActivity.D_BASE).setInterpolator(MainActivity.STANDARD).start();
@@ -13126,11 +13093,7 @@ public class MainActivity extends Activity {
                 textViewTv6.setText(MainActivity.hmOf(configLoad2.quietStart));
                 textViewTv7.setText(MainActivity.hmOf(configLoad2.quietEnd));
                 applyQuietStatus(textViewTv3, configLoad2);
-                boolean emptyApps = configLoad2.whitelist == null || configLoad2.whitelist.isEmpty();
-                appCount.setVisibility(emptyApps ? 8 : 0);
-                appCount.setText(emptyApps ? "" : (configLoad2.whitelist.size() + " 个"));
-                appAction.setText(emptyApps ? "选择 ›" : "管理 ›");
-                appScroll.setVisibility(emptyApps ? 8 : 0);
+                renderQuietApps(configLoad2);
             }
         }.run();
         overlayShowPage(frameLayout, false, new Runnable() { // from class: com.eyecare.app.MainActivity.283
@@ -13139,6 +13102,75 @@ public class MainActivity extends Activity {
                 MainActivity.this.render();
             }
         }, "quiet");
+    }
+
+    /** 原地重绘免打扰页的应用图标条（不关闭当前弹层） */
+    private void renderQuietApps(Config c) {
+        if (quietAppStrip == null || quietAppScroll == null
+                || quietAppCount == null || quietAppAction == null) {
+            return;
+        }
+        quietAppStrip.removeAllViews();
+        PackageManager pm = getPackageManager();
+        ArrayList<String> list = new ArrayList<>();
+        if (c.whitelist != null) {
+            list.addAll(c.whitelist);
+        }
+        for (String pkg : list) {
+            final String str = pkg;
+            ImageView icon = new ImageView(this);
+            icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            GradientDrawable iconBg = new GradientDrawable();
+            iconBg.setCornerRadius(dp(8.0f));
+            iconBg.setColor(this.SOFT);
+            icon.setBackground(iconBg);
+            icon.setClipToOutline(true);
+            String name;
+            try {
+                icon.setImageDrawable(pm.getApplicationIcon(str));
+                name = String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(str, 0)));
+            } catch (Exception unused) {
+                name = str;
+            }
+            icon.setContentDescription(name + "，长按移除");
+            LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(32.0f), dp(32.0f));
+            iconLp.rightMargin = dp(8.0f);
+            icon.setOnLongClickListener(new View.OnLongClickListener() {
+                @Override
+                public boolean onLongClick(View view) {
+                    view.performHapticFeedback(0);
+                    Config c2 = Config.load(MainActivity.this, null);
+                    HashSet<String> set = new HashSet<>();
+                    if (c2.whitelist != null) {
+                        set.addAll(c2.whitelist);
+                    }
+                    set.remove(str);
+                    MainActivity.this.put("whitelist", set);
+                    ViewGroup parent = (ViewGroup) view.getParent();
+                    if (parent != null) {
+                        parent.removeView(view);
+                    }
+                    int n = quietAppStrip.getChildCount();
+                    boolean empty = n == 0;
+                    quietAppScroll.setVisibility(empty ? 8 : 0);
+                    quietAppCount.setVisibility(empty ? 8 : 0);
+                    quietAppCount.setText(empty ? "" : (n + " 个"));
+                    quietAppAction.setText(empty ? "选择 ›" : "管理 ›");
+                    return true;
+                }
+            });
+            quietAppStrip.addView(icon, iconLp);
+        }
+        boolean empty = list.isEmpty();
+        quietAppScroll.setVisibility(empty ? 8 : 0);
+        quietAppCount.setVisibility(empty ? 8 : 0);
+        quietAppCount.setText(empty ? "" : (list.size() + " 个"));
+        quietAppAction.setText(empty ? "选择 ›" : "管理 ›");
+    }
+
+    /** 选择页关闭后原地刷新图标条 */
+    private void refreshQuietApps() {
+        renderQuietApps(Config.load(this, null));
     }
 
     /** 免打扰页统一的「›」 */
@@ -13377,7 +13409,7 @@ public class MainActivity extends Activity {
         TextView back = tv("‹", FS_H2, TITLE, false);
         back.setPadding(dp(2), 0, dp(10), 0);
         back.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { overlayCloseTop(); openQuietPage(); }
+            @Override public void onClick(View v) { overlayCloseTop(); refreshQuietApps(); }
         });
         hd.addView(back);
         final TextView title = tv("免打扰应用", FS_H2, TITLE, true);
@@ -13515,7 +13547,7 @@ public class MainActivity extends Activity {
             @Override public void onClick(View v) {
                 commit.run();
                 overlayCloseTop();
-                openQuietPage();
+                refreshQuietApps();
             }
         });
 
@@ -13757,8 +13789,6 @@ public class MainActivity extends Activity {
                 }
             }).start();
         }
-        overlayShowPage(wlHolder, false, new Runnable() {
-            @Override public void run() { render(); }
-        }, "whitelist");
+        overlayShowPage(wlHolder, false, null, "whitelist");
     }
 }
