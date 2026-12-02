@@ -7332,6 +7332,145 @@ public class MainActivity extends Activity {
         overlayShowPage(holder, true, null, "bggfull");
     }
 
+    /** 预览大图：点当前页打开；双击在 1x/2.5x 间切换，双指 1x~4x，放大后单指平移，单击关闭。 */
+    private void openBgViewer(String name) {
+        if (name == null) return;
+        final java.io.File f = new java.io.File(BgStore.dir(this), name);
+        if (!f.isFile()) { toastSaved("背景图已不存在"); return; }
+        final android.graphics.Bitmap bmp = loadPreview(f, Math.min(Ui.wPx(this), 1600));
+        if (bmp == null) { toastSaved("背景图读取失败"); return; }
+        BgViewer v = new BgViewer(bmp);
+        overlayShowPage(v.holder, true, new Runnable() {
+            @Override public void run() {
+                if (!bmp.isRecycled()) bmp.recycle();
+            }
+        }, "bgviewer");
+    }
+
+    /** 全屏背景查看器：视图级缩放 + 平移，双击/双指共用同一套状态，不切图。 */
+    private final class BgViewer {
+        final FrameLayout holder;
+        private final ImageView iv;
+        private final android.graphics.Bitmap bmp;
+        private float s = 1f, tx, ty;
+        private float baseW, baseH;   // 适配屏幕后的显示尺寸（未缩放）
+        private final float[] last = new float[2];
+
+        BgViewer(android.graphics.Bitmap b) {
+            bmp = b;
+            holder = new FrameLayout(MainActivity.this);
+            holder.setBackgroundColor(0xFF000000);
+            iv = new ImageView(MainActivity.this);
+            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            iv.setImageBitmap(bmp);
+            holder.addView(iv, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+            holder.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+                @Override public void onLayoutChange(View v, int left, int top, int right, int bottom,
+                                                     int oldL, int oldT, int oldR, int oldB) {
+                    if (baseW > 0f) return;
+                    int vw = holder.getWidth();
+                    int vh = holder.getHeight();
+                    if (vw <= 0 || vh <= 0) return;
+                    int iw = bmp.getWidth();
+                    int ih = bmp.getHeight();
+                    float fit = Math.min(vw / (float) iw, vh / (float) ih);
+                    baseW = iw * fit;
+                    baseH = ih * fit;
+                    iv.setPivotX(vw / 2f);
+                    iv.setPivotY(vh / 2f);
+                }
+            });
+
+            final android.view.ScaleGestureDetector sd = new android.view.ScaleGestureDetector(
+                    MainActivity.this, new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                        @Override public boolean onScale(android.view.ScaleGestureDetector d) {
+                            iv.animate().cancel();
+                            zoomBy(d.getScaleFactor(), d.getFocusX(), d.getFocusY());
+                            return true;
+                        }
+                    });
+            final android.view.GestureDetector gd = new android.view.GestureDetector(
+                    MainActivity.this, new android.view.GestureDetector.SimpleOnGestureListener() {
+                        @Override public boolean onDoubleTap(android.view.MotionEvent e) {
+                            doubleTap(e.getX(), e.getY());
+                            return true;
+                        }
+
+                        @Override public boolean onSingleTapConfirmed(android.view.MotionEvent e) {
+                            overlayCloseTop();
+                            return true;
+                        }
+                    });
+            holder.setOnTouchListener(new View.OnTouchListener() {
+                @Override public boolean onTouch(View v, android.view.MotionEvent e) {
+                    gd.onTouchEvent(e);
+                    sd.onTouchEvent(e);
+                    if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                        last[0] = e.getX();
+                        last[1] = e.getY();
+                    } else if (e.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) {
+                        if (s > 1.001f && !sd.isInProgress() && e.getPointerCount() == 1) {
+                            iv.animate().cancel();
+                            tx += e.getX() - last[0];
+                            ty += e.getY() - last[1];
+                            last[0] = e.getX();
+                            last[1] = e.getY();
+                            clampT();
+                            apply();
+                        }
+                    }
+                    return true;
+                }
+            });
+        }
+
+        private void apply() {
+            iv.setScaleX(s);
+            iv.setScaleY(s);
+            iv.setTranslationX(tx);
+            iv.setTranslationY(ty);
+        }
+
+        private void clampT() {
+            float ax = Math.max(0f, (baseW * s - holder.getWidth()) / 2f);
+            float ay = Math.max(0f, (baseH * s - holder.getHeight()) / 2f);
+            if (tx < -ax) tx = -ax; else if (tx > ax) tx = ax;
+            if (ty < -ay) ty = -ay; else if (ty > ay) ty = ay;
+        }
+
+        private void zoomBy(float factor, float fx, float fy) {
+            float ns = Math.max(1f, Math.min(4f, s * factor));
+            if (Math.abs(ns - s) < 0.0001f || baseW <= 0f) return;
+            float k = ns / s;
+            float cx = holder.getWidth() / 2f;
+            float cy = holder.getHeight() / 2f;
+            tx = fx - cx - (fx - cx - tx) * k;
+            ty = fy - cy - (fy - cy - ty) * k;
+            s = ns;
+            clampT();
+            apply();
+        }
+
+        private void doubleTap(float fx, float fy) {
+            if (baseW <= 0f) return;
+            float target = s > 1.4f ? 1f : 2.5f;
+            float k = target / s;
+            float cx = holder.getWidth() / 2f;
+            float cy = holder.getHeight() / 2f;
+            tx = fx - cx - (fx - cx - tx) * k;
+            ty = fy - cy - (fy - cy - ty) * k;
+            s = target;
+            if (target == 1f) { tx = 0f; ty = 0f; }
+            clampT();
+            iv.animate().scaleX(s).scaleY(s).translationX(tx).translationY(ty)
+                    .setDuration(200)
+                    .setInterpolator(new android.view.animation.DecelerateInterpolator())
+                    .start();
+        }
+    }
+
     private android.graphics.Bitmap loadBgBitmap(String name, int sample) {
         try {
             java.io.File f;
@@ -10835,7 +10974,10 @@ public class MainActivity extends Activity {
                 pages.add(page);
                 final int idx = i;
                 page.setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View v) { snapTo(idx, true); }
+                    @Override public void onClick(View v) {
+                        if (idx > 0 && idx == applied) openBgViewer(names.get(idx));
+                        else snapTo(idx, true);
+                    }
                 });
             }
 
