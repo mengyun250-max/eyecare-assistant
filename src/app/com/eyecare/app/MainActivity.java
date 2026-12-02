@@ -10902,7 +10902,7 @@ public class MainActivity extends Activity {
         return new int[]{w, h};
     }
 
-    /** 轮播第 0 页：默认背景（纯色底）的真实预览，左上角带「默认」角标。 */
+    /** 轮播第 0 页：默认背景的预览。整页模式按真实提醒页绘制；卡片模式用细边框 + 居中「默认」。 */
     private FrameLayout defaultBgPreview(Config cfg, int w, int h) {
         boolean isCard = "card".equals(cfg.uiStyle);
         FrameLayout box = new FrameLayout(this);
@@ -10912,19 +10912,36 @@ public class MainActivity extends Activity {
         bgd.setColor(Color.parseColor(dark ? "#121218" : "#FDFBFF"));
         bgd.setStroke(Math.max(1, dp(1.0f)), DIVIDER);
         box.setBackground(bgd);
-        if (!isCard) {
+
+        if (isCard) {
+            // 卡片模式：不再缩小文字，改用一圈内嵌细边(品牌色 20% 透明度) + 居中「默认」，
+            // 让它像一张留白的卡，而不是一块空白的底板。
+            View inner = new View(this);
+            GradientDrawable frame = new GradientDrawable();
+            frame.setCornerRadius((float) dp(10.0f));
+            frame.setStroke(Math.max(1, dp(1.0f)),
+                    dark ? 0x2EFFFFFF : ((ACCENT & 0x00FFFFFF) | 0x33000000));
+            inner.setBackground(frame);
+            FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(-1, -1);
+            flp.setMargins(dp(12.0f), dp(12.0f), dp(12.0f), dp(12.0f));
+            box.addView(inner, flp);
+
+            TextView label = tv("默认", 15.0f, dark ? 0xCCFFFFFF : 0x8C000000, false);
+            box.addView(label, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        } else {
             ImageView textLayer = new ImageView(this);
             textLayer.setScaleType(ImageView.ScaleType.FIT_XY);
             textLayer.setImageBitmap(previewTextBitmap(cfg, w, h, !dark));
             box.addView(textLayer, new FrameLayout.LayoutParams(-1, -1));
+
+            TextView badge = tv("默认", 11.0f, -1, false);
+            badge.setPadding(dp(6.0f), dp(2.0f), dp(6.0f), dp(2.0f));
+            badge.setBackground(bg(dark ? 0x40FFFFFF : 0x66000000, 10.0f));
+            FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(-2, -2);
+            blp.leftMargin = dp(8.0f);
+            blp.topMargin = dp(8.0f);
+            box.addView(badge, blp);
         }
-        TextView badge = tv("默认", 11.0f, -1, false);
-        badge.setPadding(dp(6.0f), dp(2.0f), dp(6.0f), dp(2.0f));
-        badge.setBackground(bg(dark ? 0x40FFFFFF : 0x66000000, 10.0f));
-        FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(-2, -2);
-        blp.leftMargin = dp(8.0f);
-        blp.topMargin = dp(8.0f);
-        box.addView(badge, blp);
         roundClip(box, 14.0f);
         return box;
     }
@@ -10945,6 +10962,7 @@ public class MainActivity extends Activity {
         private final int gap = dp(8);
         private final boolean hasPhotos;
         private int applied;
+        private boolean defaultHidden;
         private final Runnable snapR = new Runnable() {
             @Override public void run() { snapTo(nearest(), true); }
         };
@@ -11007,6 +11025,12 @@ public class MainActivity extends Activity {
                         if (idx > 0) openBgViewer(names.get(idx));
                     }
                 });
+            }
+
+            // 条件显示：有照片且当前正在用照片时，默认页不进入轮播
+            if (hasPhotos && "img".equals(cfg.breakBg)) {
+                hideDefaultPage();
+                if (applied == 0) applied = 1;
             }
 
             hsv.addView(row, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -11095,10 +11119,12 @@ public class MainActivity extends Activity {
         }
 
         private int nearest() {
+            int start = defaultHidden ? 1 : 0;
+            if (start >= pages.size()) start = pages.size() - 1;
             int center = hsv.getScrollX() + hsv.getWidth() / 2;
-            int best = 0;
+            int best = start;
             int bestD = Integer.MAX_VALUE;
-            for (int i = 0; i < pages.size(); i++) {
+            for (int i = start; i < pages.size(); i++) {
                 int d = Math.abs(pageCenterX(i) - center);
                 if (d < bestD) {
                     bestD = d;
@@ -11109,6 +11135,8 @@ public class MainActivity extends Activity {
         }
 
         private void snapTo(int i, boolean animate) {
+            if (defaultHidden && i == 0) i = 1;
+            if (i >= pages.size()) return;
             ensureWindow(i);
             int x = targetX(i);
             if (animate) hsv.smoothScrollTo(x, 0);
@@ -11119,8 +11147,32 @@ public class MainActivity extends Activity {
         private void apply(int i) {
             if (i == applied) return;
             applied = i;
-            if (i == 0) put("breakBg", "", "bgAuto", "");
-            else put("bgCurrent", names.get(i), "breakBg", "img");
+            if (i == 0) {
+                put("breakBg", "", "bgAuto", "");
+            } else {
+                put("bgCurrent", names.get(i), "breakBg", "img");
+                if (!defaultHidden) {
+                    hideDefaultPage();
+                    hsv.post(new Runnable() {
+                        @Override public void run() {
+                            hsv.scrollTo(targetX(applied), 0);
+                            updateVisuals();
+                        }
+                    });
+                }
+            }
+        }
+
+        /** 隐藏默认页并把宽度归零，让居中/吸附按剩余页重新计算。 */
+        private void hideDefaultPage() {
+            if (defaultHidden || pages.isEmpty()) return;
+            defaultHidden = true;
+            FrameLayout d = pages.get(0);
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) d.getLayoutParams();
+            lp.width = 0;
+            lp.rightMargin = 0;
+            d.setLayoutParams(lp);
+            d.setVisibility(View.GONE);
         }
 
         private void updateVisuals() {
@@ -11149,6 +11201,7 @@ public class MainActivity extends Activity {
 
         private void materialize(int i) {
             if (i < 0 || i >= pages.size()) return;
+            if (i == 0 && defaultHidden) return;
             FrameLayout p = pages.get(i);
             if (p.getChildCount() > 0) return;
             View pv;
