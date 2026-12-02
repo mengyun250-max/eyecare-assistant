@@ -7368,19 +7368,6 @@ public class MainActivity extends Activity {
             holder.addView(iv, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-            FrameLayout closeW = new FrameLayout(MainActivity.this);
-            closeW.setBackground(bg(0x66000000, 20.0f));
-            closeW.addView(icon(R.drawable.ic_close, -1, 16.0f), new FrameLayout.LayoutParams(
-                    dp(16), dp(16), Gravity.CENTER));
-            FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(dp(40), dp(40),
-                    Gravity.TOP | Gravity.RIGHT);
-            clp.topMargin = dp(12);
-            clp.rightMargin = dp(12);
-            holder.addView(closeW, clp);
-            closeW.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) { overlayCloseTop(); }
-            });
-
             holder.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
                 @Override public void onLayoutChange(View v, int left, int top, int right, int bottom,
                                                      int oldL, int oldT, int oldR, int oldB) {
@@ -7444,10 +7431,8 @@ public class MainActivity extends Activity {
                             }
                             break;
                         case android.view.MotionEvent.ACTION_UP:
-                            // 只有“干净的单指点击 + 落在图片外”才关闭，缩放/拖动过的手势一律不算
-                            if (!multi && !moved && !pinched && !insideImage(e.getX(), e.getY())) {
-                                overlayCloseTop();
-                            }
+                            // 干净的单指点击即关闭；缩放或拖动过的手势不算点击，避免误关
+                            if (!multi && !moved && !pinched) overlayCloseTop();
                             break;
                         default:
                             break;
@@ -7455,13 +7440,6 @@ public class MainActivity extends Activity {
                     return true;
                 }
             });
-        }
-
-        private boolean insideImage(float x, float y) {
-            float cx = holder.getWidth() / 2f + tx;
-            float cy = holder.getHeight() / 2f + ty;
-            return Math.abs(x - cx) <= baseW * s / 2f + 1f
-                    && Math.abs(y - cy) <= baseH * s / 2f + 1f;
         }
 
         private void apply() {

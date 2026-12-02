@@ -3,7 +3,7 @@
 用眼计时与休息提醒的 Android 应用：按你的使用节奏定时提醒休息，提醒时自动暂停媒体播放，并统计每天真正休息的次数。
 
 - 包名：`com.eyecare.app`
-- 当前版本：`2.13.253`（versionCode 659）
+- 当前版本：`2.13.254`（versionCode 660）
 - 语言 / 构建：Java + 自研打包脚本（不用 Gradle）
 
 ## 功能
@@ -46,14 +46,14 @@ python3 build_orig.py \
   --ks path/to/your.keystore \
   --alias your_alias --ks-pass your_pass --key-pass your_pass \
   --out-dir dist --out eyecare_assistant.apk \
-  --version-name 2.13.253 --version-code 659
+  --version-name 2.13.254 --version-code 660
 ```
 
 脚本会复用 base APK 的清单与资源，替换 `classes.dex` 并重新签名；每次成功会往 `backup/` 归档一份 APK 并写 `index.tsv`。
 
 ## 说明
 
-- 当前版本 `2.13.253`（versionCode 659），源码位于 `src/app`，后续版本在此基础上维护。
+- 当前版本 `2.13.254`（versionCode 660），源码位于 `src/app`，后续版本在此基础上维护。
 - 历史数据与配置全部保存在应用私有目录，不联网、不上传。
 
 ## 免责声明
