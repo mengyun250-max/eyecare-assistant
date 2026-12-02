@@ -10721,33 +10721,24 @@ public class MainActivity extends Activity {
     }
 
     /** 轮播第 0 页：默认背景（纯色底）的真实预览，左上角带「默认」角标。 */
-    private FrameLayout defaultBgPreview(Config cfg) {
+    private FrameLayout defaultBgPreview(Config cfg, int w, int h) {
         boolean isCard = "card".equals(cfg.uiStyle);
-        int w;
-        int h;
-        if (isCard) {
-            w = dp(168);
-            h = dp(132);
-        } else {
-            h = dp(154);
-            w = Math.round((float) h * 76.0f / 169.0f);
-        }
         FrameLayout box = new FrameLayout(this);
         box.setLayoutParams(new LinearLayout.LayoutParams(w, h));
         GradientDrawable bgd = new GradientDrawable();
         bgd.setCornerRadius((float) dp(12.0f));
-        bgd.setColor(Color.parseColor("#FDFBFF"));
+        bgd.setColor(Color.parseColor(dark ? "#121218" : "#FDFBFF"));
         bgd.setStroke(Math.max(1, dp(1.0f)), DIVIDER);
         box.setBackground(bgd);
         if (!isCard) {
             ImageView textLayer = new ImageView(this);
             textLayer.setScaleType(ImageView.ScaleType.FIT_XY);
-            textLayer.setImageBitmap(previewTextBitmap(cfg, w, h, true));
+            textLayer.setImageBitmap(previewTextBitmap(cfg, w, h, !dark));
             box.addView(textLayer, new FrameLayout.LayoutParams(-1, -1));
         }
         TextView badge = tv("默认", 11.0f, -1, false);
         badge.setPadding(dp(6.0f), dp(2.0f), dp(6.0f), dp(2.0f));
-        badge.setBackground(bg(0x66000000, 10.0f));
+        badge.setBackground(bg(dark ? 0x40FFFFFF : 0x66000000, 10.0f));
         FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(-2, -2);
         blp.leftMargin = dp(8.0f);
         blp.topMargin = dp(8.0f);
@@ -10846,6 +10837,8 @@ public class MainActivity extends Activity {
         }
 
         FrameLayout build() {
+            ensureWindow(applied);
+            hsv.setAlpha(0f);
             hsv.post(new Runnable() {
                 @Override public void run() {
                     if (hsv.getWidth() <= 0) {
@@ -10859,6 +10852,7 @@ public class MainActivity extends Activity {
                             ensureWindow(applied);
                             hsv.scrollTo(targetX(applied), 0);
                             updateVisuals();
+                            hsv.setAlpha(1f);
                             hsv.post(new Runnable() {
                                 @Override public void run() {
                                     if (nearest() != applied) hsv.scrollTo(targetX(applied), 0);
@@ -10959,7 +10953,12 @@ public class MainActivity extends Activity {
             if (p.getChildCount() > 0) return;
             View pv;
             if (i == 0) {
-                pv = hasPhotos ? defaultBgPreview(cfg) : reminderPreview(cfg, "", "");
+                if (hasPhotos) {
+                    int[] psz = previewSize(cfg, new java.io.File(BgStore.dir(MainActivity.this), names.get(1)));
+                    pv = defaultBgPreview(cfg, psz[0], psz[1]);
+                } else {
+                    pv = reminderPreview(cfg, "", "");
+                }
             } else {
                 pv = reminderPreview(cfg, "img", names.get(i));
             }
