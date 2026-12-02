@@ -1133,18 +1133,6 @@ public class MainActivity extends Activity {
         v.setClickable(true);
     }
 
-    /** 合并列表卡内的细分隔线：贴行间距，不像整卡分隔那样留大空白 */
-    private View listDivider() {
-        View v = new View(this);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(0.6f)));
-        lp.topMargin = dp(2);
-        lp.bottomMargin = dp(2);
-        v.setLayoutParams(lp);
-        v.setBackgroundColor(DIVIDER);
-        return v;
-    }
-
     /** 子 View 在 col 里的纵向位置（用于滚动到嵌套卡片内部的行） */
     private int colTopOf(View v) {
         int y = 0;
@@ -8759,17 +8747,18 @@ public class MainActivity extends Activity {
 
         // 低频入口各自独立成行，避免把两件事挤在同一张卡里。
         int wlTotal = cfg.whitelist.size();
-        // 低频入口合并成一张「更多」列表卡，避免四张同权重小卡
+        // 低频入口各自独立成卡：每张卡对应一个动作，入口更明确
         String dndSub = wlTotal > 0 ? (wlTotal + " 个应用") : "选择应用";
         dndSub += cfg.quietOn
                 ? (" · " + Config.daysLabel(cfg.quietDays) + " " + quietRangeText(cfg))
                 : " · 未开启";
-        LinearLayout cMore = card();
-        cMore.addView(entryRow(R.drawable.ic_moon, "免打扰", dndSub, new Runnable() {
+        LinearLayout cDnd = card();
+        cDnd.addView(entryRow(R.drawable.ic_moon, "免打扰", dndSub, new Runnable() {
             @Override public void run() { openQuietPage(); }
         }));
-        cMore.addView(listDivider());
-        cMore.addView(entryRow(R.drawable.ic_list, "用眼数据",
+
+        LinearLayout cUsage = card();
+        cUsage.addView(entryRow(R.drawable.ic_list, "用眼数据",
                 "屏幕时间 · 连续用眼 · 休息完成率", new Runnable() {
                     @Override public void run() { openUsagePanel(); }
                 }));
@@ -9007,49 +8996,58 @@ public class MainActivity extends Activity {
                 ctrls.addView(alCol);
             }
 
-            // 右栏只放操作；显示内容/切换/透明度统一收进「调整显示」，默认折叠
-            // 文字设置：原独立卡，收进「调整显示」，避免与提醒页入口重复
-            View copyHr = new View(this);
-            LinearLayout.LayoutParams copyHrLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
-            copyHrLp.topMargin = dp(12);
-            copyHr.setLayoutParams(copyHrLp);
-            copyHr.setBackgroundColor(DIVIDER);
-            ctrls.addView(copyHr);
-            // 文字设置：不再做第二层折叠，直接在「调整显示」里展开
+            // 文字设置：一节到底——标题行右侧直接给「恢复默认」，不再做第二层折叠
             ctrls.addView(divider());
-            ctrls.addView(tv("文字设置", FS_ROW, TITLE, true));
-            ctrls.addView(tv("提醒页显示文字", FS_CAPTION, BODY, false));
-            {
-                ctrls.addView(tv("标题", FS_CAPTION, BODY, false));
-                EditText et1 = editText(cfg.title);
-                et1.addTextChangedListener(new TextWatcher() {
-                    @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
-                    @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
-                    @Override public void afterTextChanged(Editable s) {
-                        put("title", s.toString());
-                    }
-                });
-                ctrls.addView(et1);
-                ctrls.addView(tv("说明文案", FS_CAPTION, BODY, false));
-                EditText et2 = editText(cfg.message);
-                et2.setMinLines(3);
-                et2.addTextChangedListener(new TextWatcher() {
-                    @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
-                    @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
-                    @Override public void afterTextChanged(Editable s) {
-                        put("message", s.toString());
-                    }
-                });
-                ctrls.addView(et2);
-                ctrls.addView(resetRow("恢复默认文案", new Runnable() {
-                    @Override public void run() {
-                        put("title", "让眼睛休息一下",
-                                "message", "放下手机，眺望远处，让眼睛和肩颈都放松一下。休息片刻，我们再继续。");
-                        render();
-                    }
-                }));
-            }
+            LinearLayout copyHead = new LinearLayout(this);
+            copyHead.setOrientation(LinearLayout.HORIZONTAL);
+            copyHead.setGravity(Gravity.CENTER_VERTICAL);
+            TextView copyTitle = tv("文字设置", FS_ROW, TITLE, true);
+            copyTitle.setLayoutParams(new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            copyHead.addView(copyTitle);
+            TextView copyReset = tv("恢复默认", FS_CAPTION, ACCENT, true);
+            copyReset.setPadding(dp(8), dp(4), dp(8), dp(4));
+            copyReset.setBackground(ripple(0x00000000, R_SMALL));
+            copyReset.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    put("title", "让眼睛休息一下",
+                            "message", "放下手机，眺望远处，让眼睛和肩颈都放松一下。休息片刻，我们再继续。");
+                    toastSaved("已恢复默认文案");
+                    render();
+                }
+            });
+            copyHead.addView(copyReset);
+            LinearLayout.LayoutParams copyHeadLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            copyHeadLp.topMargin = dp(2);
+            copyHead.setLayoutParams(copyHeadLp);
+            ctrls.addView(copyHead);
+
+            TextView titleLbl = tv("标题", FS_CAPTION, BODY, false);
+            titleLbl.setPadding(0, dp(6), 0, 0);
+            ctrls.addView(titleLbl);
+            EditText et1 = editText(cfg.title);
+            et1.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+                @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+                @Override public void afterTextChanged(Editable s) {
+                    put("title", s.toString());
+                }
+            });
+            ctrls.addView(et1);
+            TextView msgLbl = tv("说明文案", FS_CAPTION, BODY, false);
+            msgLbl.setPadding(0, dp(6), 0, 0);
+            ctrls.addView(msgLbl);
+            EditText et2 = editText(cfg.message);
+            et2.setMinLines(3);
+            et2.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+                @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+                @Override public void afterTextChanged(Editable s) {
+                    put("message", s.toString());
+                }
+            });
+            ctrls.addView(et2);
 
             if (hasAdjust && showReminderSettings) {
                 c9.addView(ctrls);
@@ -9062,15 +9060,14 @@ public class MainActivity extends Activity {
                 ? "休息一次后出现在这里"
                 : "共 " + all.size() + " 次"
                     + (todaySum > 0 ? " · 今天休息 " + Util.durBrief(todaySum) : "");
-        cMore.addView(listDivider());
-        cMore.addView(entryRow(R.drawable.ic_clock, "历史记录", histSub, new Runnable() {
+        LinearLayout cHist = card();
+        cHist.addView(entryRow(R.drawable.ic_clock, "历史记录", histSub, new Runnable() {
             @Override public void run() { openHistoryPage(); }
         }));
 
         // 底部：权限与后台运行，不设章节标题，保持安静
         final PermState P = permNow;
-        cMore.addView(listDivider());
-        LinearLayout cAdv = cMore;
+        LinearLayout cAdv = card();
         LinearLayout permFold = advFoldRow(R.drawable.ic_shield, "权限设置",
                 P.miss > 0 ? "还差 " + P.miss + " 项权限 · 后台运行" : "通知、悬浮窗、无障碍 · 后台运行",
                 showPerm, FS_CARD, new Runnable() {
@@ -9169,7 +9166,10 @@ public class MainActivity extends Activity {
         col.addView(c3);     // 提醒方式
         if (cRest != null) col.addView(cRest);   // 休息时
         if (fullMode) col.addView(c9);   // 提醒页（预览 + 样式 + 背景入口）
-        col.addView(cMore);   // 更多：免打扰 / 用眼数据 / 历史 / 权限
+        col.addView(cDnd);    // 免打扰
+        col.addView(cUsage);  // 用眼数据
+        col.addView(cHist);   // 历史记录
+        col.addView(cAdv);    // 权限 / 后台运行
 
         // 所有改动都即时落盘（各控件自己保存），因此不再需要「已保存」按钮
         // 重建视图后在布局阶段就把滚动位置放回去（早于绘制），避免点一下开关屏幕先跳到顶部闪一下
