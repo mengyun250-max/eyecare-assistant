@@ -95,6 +95,7 @@ public class MainActivity extends Activity {
     private ScrollView sv;
     private TextView statusTv;
     private final android.os.Handler uiH = new android.os.Handler(android.os.Looper.getMainLooper());
+    private android.widget.PopupWindow tipPop;
     private boolean dark;
     int BG, CARD, CHIP, SOFT, TITLE, BODY, ACCENT, ACCENT_ON, TRACK, DIVIDER;
 
@@ -1046,8 +1047,35 @@ public class MainActivity extends Activity {
         return r;
     }
 
+    /** 入口行（说明收进 tooltip，行内不再常驻副文）。 */
+    private LinearLayout entryRow(int iconRes, String title, final Runnable action, final String tip) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(0, dp(10), 0, dp(10));
+        r.setBackground(ripple(0x00000000, R_SMALL));
+        r.addView(icon(iconRes, BODY, 17));
+        LinearLayout text = new LinearLayout(this);
+        text.setOrientation(LinearLayout.HORIZONTAL);
+        text.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tlp.leftMargin = dp(10);
+        text.setLayoutParams(tlp);
+        text.addView(tv(title, FS_CARD, TITLE, true));
+        text.addView(infoDot(tip));
+        r.addView(text);
+        ImageView arrow = icon(R.drawable.ic_chevron_down, BODY, 16);
+        arrow.setRotation(-90f);
+        r.addView(arrow);
+        r.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { action.run(); }
+        });
+        return r;
+    }
+
     /** 高级卡内的折叠行：标题 + 副文 + 上下箭头，点整行展开。 */
-    private LinearLayout advFoldRow(int iconRes, String title, String sub, boolean expanded,
+    private LinearLayout advFoldRow(int iconRes, String title, String tip, boolean expanded,
                                     float titleFp, final Runnable action) {
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.HORIZONTAL);
@@ -1056,13 +1084,14 @@ public class MainActivity extends Activity {
         r.setBackground(ripple(0x00000000, R_PILL));
         r.addView(icon(iconRes, BODY, 17));
         LinearLayout text = new LinearLayout(this);
-        text.setOrientation(LinearLayout.VERTICAL);
+        text.setOrientation(LinearLayout.HORIZONTAL);
+        text.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         tlp.leftMargin = dp(10);
         text.setLayoutParams(tlp);
         text.addView(tv(title, titleFp, TITLE, true));
-        text.addView(tv(sub, FS_CAPTION, BODY, false));
+        text.addView(infoDot(tip));
         r.addView(text);
         r.addView(icon(expanded ? R.drawable.ic_chevron_up : R.drawable.ic_chevron_down, BODY, 16));
         r.setOnClickListener(new View.OnClickListener() {
@@ -1070,6 +1099,72 @@ public class MainActivity extends Activity {
         });
         return r;
     }
+
+    /** 说明信息不再常驻，收成小圆形 i 标记，点一下弹出。 */
+    private TextView infoDot(final String tip) {
+        TextView d = new TextView(this);
+        d.setText("i");
+        d.setTextSize(9.5f);
+        d.setGravity(Gravity.CENTER);
+        d.setTextColor(BODY);
+        d.setTypeface(null, android.graphics.Typeface.BOLD);
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        g.setColor(0x00000000);
+        g.setStroke(Math.max(1, dp(1)), (BODY & 0x00FFFFFF) | 0x66000000);
+        d.setBackground(g);
+        int sz = dp(15);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(sz, sz);
+        lp.leftMargin = dp(5);
+        lp.gravity = Gravity.CENTER_VERTICAL;
+        d.setLayoutParams(lp);
+        d.setContentDescription(tip);
+        d.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { showTip(v, tip); }
+        });
+        return d;
+    }
+
+    /** 轻量 tooltip：显示在图标上方，点其它区域或 2.6 秒后自动消失。 */
+    private void showTip(View anchor, String text) {
+        if (tipPop != null) { tipPop.dismiss(); tipPop = null; }
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextColor(Color.WHITE);
+        t.setTextSize(12f);
+        t.setLineSpacing(dp(2), 1f);
+        t.setPadding(dp(12), dp(9), dp(12), dp(9));
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(0xF2232330);
+        g.setCornerRadius(dp(10));
+        t.setBackground(g);
+        t.setMaxWidth(dp(300));
+        t.measure(View.MeasureSpec.makeMeasureSpec(dp(300), View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        int w = t.getMeasuredWidth();
+        int h = t.getMeasuredHeight();
+        android.widget.PopupWindow pop = new android.widget.PopupWindow(t,
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        pop.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
+        pop.setOutsideTouchable(true);
+        int[] loc = new int[2];
+        anchor.getLocationOnScreen(loc);
+        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        int x = Math.max(dp(12), Math.min(loc[0] + anchor.getWidth() / 2 - w / 2,
+                dm.widthPixels - w - dp(12)));
+        int y = loc[1] - h - dp(8);
+        if (y < dp(24)) y = loc[1] + anchor.getHeight() + dp(8);
+        pop.showAtLocation(getWindow().getDecorView(), Gravity.NO_GRAVITY, x, y);
+        tipPop = pop;
+        uiH.removeCallbacks(tipHide);
+        uiH.postDelayed(tipHide, 2600);
+    }
+
+    private final Runnable tipHide = new Runnable() {
+        @Override public void run() {
+            if (tipPop != null) { tipPop.dismiss(); tipPop = null; }
+        }
+    };
 
     private LinearLayout headerRow(int iconRes, String title, View right) {
         LinearLayout r = new LinearLayout(this);
@@ -8589,7 +8684,7 @@ public class MainActivity extends Activity {
             int amber = Color.parseColor(dark ? "#F2C66D" : "#8A5A00");
             permBar.addView(icon(R.drawable.ic_warning, amber, 15),
                     new LinearLayout.LayoutParams(dp(16), dp(16)));
-            TextView warnTv = tv("缺 " + permNow.miss + " 项权限 · 去授权", FS_CAPTION, amber, true);
+            TextView warnTv = tv("缺 " + permNow.miss + " 项权限，去授权", FS_CAPTION, amber, true);
             warnTv.setPadding(dp(8), 0, 0, 0);
             warnTv.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             permBar.addView(warnTv);
@@ -8628,19 +8723,16 @@ public class MainActivity extends Activity {
 
         // 提醒方式
         LinearLayout c3 = card();
-        c3.addView(headerRow(R.drawable.ic_volume, "提醒方式", null));
+        final String modeTip = "overlay".equals(cfg.mode)
+                ? "以全屏方式显示休息倒计时，不切换当前应用。"
+                : "以通知形式提示休息，不覆盖当前应用。";
+        c3.addView(headerRow(R.drawable.ic_volume, "提醒方式", infoDot(modeTip)));
         LinearLayout segWrap = new LinearLayout(this);
         segWrap.setPadding(0, dp(10), 0, dp(6));
         LinearLayout seg = segmented(cfg.mode);
         segWrap.addView(seg);
         c3.addView(segWrap);
 
-        // 当前模式说明放在分段控件正下方（两种模式各一句），与下面的开关用一条淡线隔开
-        TextView modeHint = tv("overlay".equals(cfg.mode)
-                ? "全屏盖在当前应用上倒计时，不切应用"
-                : "只发通知，不打断当前操作", FS_CAPTION, BODY, false);
-        modeHint.setPadding(0, dp(2), 0, 0);
-        c3.addView(modeHint);
 
         // 通知模式不弹浮窗、也没有休息时长，媒体暂停这条链路根本不会执行，
         // 所以「休息时」这张卡只在全屏提醒下出现，免得变成拨了没反应的死开关。
@@ -8662,7 +8754,12 @@ public class MainActivity extends Activity {
             LinearLayout mText = new LinearLayout(this);
             mText.setOrientation(LinearLayout.VERTICAL);
             mText.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            mText.addView(tv("休息时暂停媒体播放", FS_BASE, TITLE, false));
+            LinearLayout mTitle = new LinearLayout(this);
+            mTitle.setOrientation(LinearLayout.HORIZONTAL);
+            mTitle.setGravity(Gravity.CENTER_VERTICAL);
+            mTitle.addView(tv("休息时暂停媒体播放", FS_BASE, TITLE, false));
+            mTitle.addView(infoDot("休息期间暂停媒体播放；直播及游戏内音频不受影响。"));
+            mText.addView(mTitle);
             mediaRow.addView(mText);
             if (cfg.pauseMedia) {
                 String capLabel;
@@ -8710,10 +8807,6 @@ public class MainActivity extends Activity {
             mediaRow.addView(mainSw);
             cRest.addView(mediaRow);
 
-            TextView mediaSub = tv("暂停抖音、B站、音乐等；直播、游戏内音频除外", FS_CAPTION, BODY, false);
-            mediaSub.setPadding(0, dp(2), 0, 0);
-            mText.addView(mediaSub);
-
             if (showMediaDetail) addMediaCapabilitySection(cRest, cfg);
 
             // 休息不可跳过
@@ -8724,7 +8817,12 @@ public class MainActivity extends Activity {
             LinearLayout fText = new LinearLayout(this);
             fText.setOrientation(LinearLayout.VERTICAL);
             fText.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            fText.addView(tv("休息不可跳过", FS_BASE, TITLE, false));
+            LinearLayout fTitle = new LinearLayout(this);
+            fTitle.setOrientation(LinearLayout.HORIZONTAL);
+            fTitle.setGravity(Gravity.CENTER_VERTICAL);
+            fTitle.addView(tv("休息不可跳过", FS_BASE, TITLE, false));
+            fTitle.addView(infoDot("启用后无法通过双击跳过休息；可通过常驻通知结束本次休息。"));
+            fText.addView(fTitle);
             forceRow.addView(fText);
             forceRow.addView(sw("休息不可跳过", cfg.forceRest, new android.widget.CompoundButton.OnCheckedChangeListener() {
                 @Override public void onCheckedChanged(android.widget.CompoundButton b, boolean v) {
@@ -8739,9 +8837,6 @@ public class MainActivity extends Activity {
                 }
             }));
             cRest.addView(forceRow);
-            TextView forceSub = tv("开启后双击不关闭；可从常驻通知结束", FS_CAPTION, BODY, false);
-            forceSub.setPadding(0, dp(3), 0, 0);
-            fText.addView(forceSub);
         }
 
 
@@ -8750,18 +8845,17 @@ public class MainActivity extends Activity {
         // 低频入口各自独立成卡：每张卡对应一个动作，入口更明确
         String dndSub = wlTotal > 0 ? (wlTotal + " 个应用") : "选择应用";
         dndSub += cfg.quietOn
-                ? (" · " + Config.daysLabel(cfg.quietDays) + " " + quietRangeText(cfg))
-                : " · 未开启";
+                ? ("，" + Config.daysLabel(cfg.quietDays) + " " + quietRangeText(cfg))
+                : "，未开启";
         LinearLayout cDnd = card();
         cDnd.addView(entryRow(R.drawable.ic_moon, "免打扰", dndSub, new Runnable() {
             @Override public void run() { openQuietPage(); }
         }));
 
         LinearLayout cUsage = card();
-        cUsage.addView(entryRow(R.drawable.ic_list, "用眼数据",
-                "屏幕时间 · 连续用眼 · 休息完成率", new Runnable() {
+        cUsage.addView(entryRow(R.drawable.ic_list, "用眼数据", new Runnable() {
                     @Override public void run() { openUsagePanel(); }
-                }));
+                }, "提供屏幕使用时长、连续用眼时长与休息完成率统计。"));
 
         // 提醒页：预览置顶，显示项合成一排多选；背景网格移到独立页。
         LinearLayout c9 = card();
@@ -8826,7 +8920,7 @@ public class MainActivity extends Activity {
                 @Override public void onClick(View v) { openBgPage(); }
             });
 
-            TextView tryBtn = tv("试一次", FS_BODY_S, ACCENT, true);
+            TextView tryBtn = tv("预览效果", FS_BODY_S, ACCENT, true);
             tryBtn.setGravity(Gravity.CENTER);
             tryBtn.setBackground(ripple(CHIP, R_CHIP));
             tryBtn.setOnClickListener(new View.OnClickListener() {
@@ -9057,9 +9151,9 @@ public class MainActivity extends Activity {
         final List<HistRow> all = History.get(this).recent(0);
         int todaySum = History.get(this).sumToday();
         String histSub = all.isEmpty()
-                ? "休息一次后出现在这里"
+                ? "暂无记录"
                 : "共 " + all.size() + " 次"
-                    + (todaySum > 0 ? " · 今天休息 " + Util.durBrief(todaySum) : "");
+                    + (todaySum > 0 ? "，今天休息 " + Util.durBrief(todaySum) : "");
         LinearLayout cHist = card();
         cHist.addView(entryRow(R.drawable.ic_clock, "历史记录", histSub, new Runnable() {
             @Override public void run() { openHistoryPage(); }
@@ -9069,7 +9163,9 @@ public class MainActivity extends Activity {
         final PermState P = permNow;
         LinearLayout cAdv = card();
         LinearLayout permFold = advFoldRow(R.drawable.ic_shield, "权限设置",
-                P.miss > 0 ? "还差 " + P.miss + " 项权限 · 后台运行" : "通知、悬浮窗、无障碍 · 后台运行",
+                P.miss > 0
+                        ? "还差 " + P.miss + " 项权限；未授权项可能影响提醒与后台运行。"
+                        : "管理通知、悬浮窗、无障碍与后台运行权限；当前均已授权。",
                 showPerm, FS_CARD, new Runnable() {
                     @Override public void run() { showPerm = !showPerm; render(); }
                 });
