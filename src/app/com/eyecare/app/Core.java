@@ -1095,6 +1095,7 @@ class HistRow {
 
     String tailText() {
         if ("failed".equals(status)) return "失败";
+        if ("quiet".equals(status)) return "quiet_now".equals(reason) ? "免打扰中" : "免打扰时段";
         if (earlyExit) return "提前结束";
         if ("skipped".equals(status)) {
             switch (reason == null ? "" : reason) {
@@ -1208,7 +1209,7 @@ class History extends SQLiteOpenHelper {
      */
     int sumToday() {
         try (Cursor c = getReadableDatabase().rawQuery(
-                "SELECT COALESCE(SUM(breakSec),0) FROM hist WHERE ts >= ?",
+                "SELECT COALESCE(SUM(breakSec),0) FROM hist WHERE ts >= ? AND (status IS NULL OR status <> 'quiet')",
                 new String[]{String.valueOf(todayStart())})) {
             return c.moveToFirst() ? c.getInt(0) : 0;
         } catch (Throwable t) { Log.w("eyecare", "sum hist", t); return 0; }
@@ -1246,6 +1247,46 @@ class History extends SQLiteOpenHelper {
         } catch (Throwable t) {
             return false;
         }
+    }
+
+    /** 免打扰时段的时长（毫秒）：跨天按 +1440 分钟算 */
+    static long quietSpanMs(Config c) {
+        if (c == null || !c.quietOn) return 0L;
+        int span = (c.quietEnd - c.quietStart + 1440) % 1440;
+        return span <= 0 ? 0L : (long) span * 60000L;
+    }
+
+    /**
+     * 免打扰时段落历史：服务每秒调一次。
+     * 进入时段记下起止，结束（或中途关掉）时补一条 status=quiet 的记录，用 ts=开始时刻、breakSec=时长。
+     */
+    static void trackQuiet(Context c, Config cfg, long now) {
+        try {
+            long qe = Config.quietEndAt(cfg, now);
+            android.content.SharedPreferences p = Settings.prefs(c);
+            long start = p.getLong("quietHistStart", 0L);
+            long end = p.getLong("quietHistEnd", 0L);
+            if (qe > 0L) {
+                if (start <= 0L) {
+                    long span = quietSpanMs(cfg);
+                    if (span > 0L) Settings.put(c, "quietHistStart", qe - span, "quietHistEnd", qe);
+                }
+                return;
+            }
+            if (start > 0L && end > 0L) {
+                long st = Math.min(end, now);
+                if (st > start) {
+                    HistRow r = new HistRow();
+                    r.ts = start;
+                    r.label = "免打扰";
+                    r.status = "quiet";
+                    r.reason = "quiet";
+                    r.breakSec = (int) Math.max(0L, Math.min(86400L, (st - start) / 1000L));
+                    get(c).insert(r);
+                }
+                Settings.put(c, "quietHistStart", 0L, "quietHistEnd", 0L);
+            }
+        } catch (Throwable ignored) { }
     }
 
     int countSkippedUnknown(List<HistRow> rows) {

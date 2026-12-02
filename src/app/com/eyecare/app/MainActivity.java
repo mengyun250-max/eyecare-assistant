@@ -9584,18 +9584,42 @@ public class MainActivity extends Activity {
                 new Thread(new Runnable() {
                     @Override public void run() {
                         final List<HistRow> rows = History.get(MainActivity.this).recent(0);
+                        // 正在免打扰时段里：补一条“进行中”的行，让用户当场就能看到
+                        try {
+                            Config qc = Config.load(MainActivity.this, null);
+                            long qNow = System.currentTimeMillis();
+                            long qe = Config.quietEndAt(qc, qNow);
+                            if (qe > 0L) {
+                                long qStart = qe - History.quietSpanMs(qc);
+                                HistRow qr = new HistRow();
+                                qr.ts = qStart;
+                                qr.label = "免打扰";
+                                qr.status = "quiet";
+                                qr.reason = "quiet_now";
+                                qr.breakSec = (int) Math.max(0L, (qNow - qStart) / 1000L);
+                                rows.add(qr);
+                                java.util.Collections.sort(rows, new java.util.Comparator<HistRow>() {
+                                    @Override public int compare(HistRow a, HistRow b) {
+                                        return Long.compare(b.ts, a.ts);
+                                    }
+                                });
+                            }
+                        } catch (Throwable ignored) { }
                         final List its = histItems(rows);
                         final Map sm = histDaySums(rows);
                         final int todaySec = History.get(MainActivity.this).sumToday();
+                        int realN = 0;
+                        for (HistRow rr : rows) if (!"quiet".equals(rr.status)) realN++;
+                        final int realCount = realN;
                         handler.post(new Runnable() {
                             @Override public void run() {
                                 handler.removeCallbacks(skeleton);
                                 if (frame.getParent() == null) return;
                                 items[0] = its;
                                 sums[0] = sm;
-                                rawCount[0] = rows.size();
-                                stats.setVisibility(rows.isEmpty() ? View.GONE : View.VISIBLE);
-                                stats.setText("共 " + rows.size() + " 次"
+                                rawCount[0] = realCount;
+                                stats.setVisibility(realCount == 0 ? View.GONE : View.VISIBLE);
+                                stats.setText("共 " + realCount + " 次"
                                         + (todaySec > 0 ? " · 今天休息 " + Util.durBrief(todaySec) : ""));
                                 long spent = SystemClock.uptimeMillis() - started;
                                 if (spent < 120) {
@@ -11199,6 +11223,9 @@ public class MainActivity extends Activity {
         if (histRow.earlyExit) {
             return Color.parseColor("#C08A28");
         }
+        if ("quiet".equals(histRow.status)) {
+            return Color.parseColor("#7C8AB0");
+        }
         return "skipped".equals(histRow.status) ? this.BODY : this.ACCENT;
     }
 
@@ -11223,6 +11250,7 @@ public class MainActivity extends Activity {
                 if (histItem.so && Util.dayLabel(histItem.r.ts).equals(Util.dayLabel(histRow.ts))) {
                     histItem.count++;
                     histItem.firstTs = histRow.ts;
+                    continue;
                 }
             }
             HistItem histItem2 = new HistItem();
@@ -11238,6 +11266,7 @@ public class MainActivity extends Activity {
     private Map<String, int[]> histDaySums(List<HistRow> list) {
         HashMap map = new HashMap();
         for (HistRow histRow : list) {
+            if ("quiet".equals(histRow.status)) continue;
             String strDayLabel = Util.dayLabel(histRow.ts);
             int[] iArr = (int[]) map.get(strDayLabel);
             if (iArr == null) {
@@ -11306,6 +11335,8 @@ public class MainActivity extends Activity {
             strTailText = "降级";
         } else if (histRow.earlyExit) {
             strTailText = "提前结束";
+        } else if ("quiet".equals(histRow.status)) {
+            strTailText = histRow.tailText();
         } else if ("skipped".equals(histRow.status)) {
             strTailText = histRow.tailText() == null ? "已跳过" : histRow.tailText();
         } else {
@@ -11324,6 +11355,11 @@ public class MainActivity extends Activity {
         linearLayout.addView(textViewTv2, layoutParams);
         if (histItem.count > 1) {
             strDurBrief = Util.hm(histItem.firstTs) + "–" + Util.hm(histRow.ts);
+        } else if ("quiet".equals(histRow.status)) {
+            strDurBrief = "quiet_now".equals(histRow.reason)
+                    ? (Util.hm(histRow.ts) + " 起")
+                    : (Util.hm(histRow.ts) + "–" + Util.hm(histRow.ts + Math.max(0, histRow.breakSec) * 1000L));
+            z3 = false;
         } else {
             strDurBrief = histRow.breakSec > 0 ? Util.durBrief(histRow.breakSec) : null;
             z3 = false;
