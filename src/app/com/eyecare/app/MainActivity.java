@@ -1490,8 +1490,9 @@ public class MainActivity extends Activity {
      * 不用阴影/渐变，避免在设置页里抢眼。
      */
     private class EyeSwitch extends android.widget.CompoundButton {
-        private static final int TRACK_W_DP = 48;
-        private static final int TRACK_H_DP = 28;
+        private static final int TRACK_W_DP = 40;
+        private static final int TRACK_H_DP = 24;
+        private static final int VIEW_W_DP = 44;
         private static final int VIEW_H_DP = 44;
         private static final long STATE_MS = D_FAST;   // 与动效令牌同一档
         private static final long PRESS_MS = D_TAP;    // 跟手，不随节拍缩放
@@ -1607,7 +1608,7 @@ public class MainActivity extends Activity {
 
         @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
             setMeasuredDimension(
-                    resolveSize(dp(TRACK_W_DP), widthMeasureSpec),
+                    resolveSize(dp(VIEW_W_DP), widthMeasureSpec),
                     resolveSize(dp(VIEW_H_DP), heightMeasureSpec));
         }
 
@@ -13053,44 +13054,39 @@ public class MainActivity extends Activity {
         TextView appHint = tv("使用这些应用时不弹护眼提醒", 12.0f, this.BODY, false);
         appHint.setPadding(dp(14.0f), 0, dp(14.0f), dp(8.0f));
         linearLayout6.addView(appHint);
-        final LinearLayout appRows = new LinearLayout(this);
-        appRows.setOrientation(1);
-        appRows.setPadding(dp(14.0f), 0, dp(14.0f), dp(12.0f));
-        linearLayout6.addView(appRows);
+        final HorizontalScrollView appScroll = new HorizontalScrollView(this);
+        appScroll.setHorizontalScrollBarEnabled(false);
+        appScroll.setOverScrollMode(2);
+        final LinearLayout appStrip = new LinearLayout(this);
+        appStrip.setOrientation(0);
+        appStrip.setPadding(dp(14.0f), 0, dp(12.0f), dp(12.0f));
+        appScroll.addView(appStrip, new FrameLayout.LayoutParams(-2, -2));
+        linearLayout6.addView(appScroll);
         PackageManager packageManager = getPackageManager();
         ArrayList<String> arrayList = new ArrayList();
         if (configLoad.whitelist != null) {
             arrayList.addAll(configLoad.whitelist);
         }
-        for (int i = 0; i < arrayList.size() && i < 3; i++) {
+        for (int i = 0; i < arrayList.size(); i++) {
             final String str = arrayList.get(i);
-            LinearLayout appRow = new LinearLayout(this);
-            appRow.setOrientation(0);
-            appRow.setGravity(16);
-            appRow.setMinimumHeight(dp(48.0f));
-            appRow.setBackground(ripple(0, 0.0f));
-            ImageView imageView = new ImageView(this);
-            imageView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-            GradientDrawable gradientDrawable2 = new GradientDrawable();
-            gradientDrawable2.setCornerRadius(dp(8.0f));
-            gradientDrawable2.setColor(this.SOFT);
-            imageView.setBackground(gradientDrawable2);
-            imageView.setClipToOutline(true);
+            ImageView appIcon = new ImageView(this);
+            appIcon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            GradientDrawable appIconBg = new GradientDrawable();
+            appIconBg.setCornerRadius(dp(8.0f));
+            appIconBg.setColor(this.SOFT);
+            appIcon.setBackground(appIconBg);
+            appIcon.setClipToOutline(true);
             String strValueOf;
             try {
-                imageView.setImageDrawable(packageManager.getApplicationIcon(str));
+                appIcon.setImageDrawable(packageManager.getApplicationIcon(str));
                 strValueOf = String.valueOf(packageManager.getApplicationLabel(packageManager.getApplicationInfo(str, 0)));
             } catch (Exception unused) {
                 strValueOf = str;
             }
-            imageView.setContentDescription(strValueOf);
-            appRow.addView(imageView, new LinearLayout.LayoutParams(dp(32.0f), dp(32.0f)));
-            TextView appName = tv(strValueOf, 14.0f, this.TITLE, false);
-            LinearLayout.LayoutParams appNameLp = new LinearLayout.LayoutParams(0, -2, 1.0f);
-            appNameLp.leftMargin = dp(12.0f);
-            appRow.addView(appName, appNameLp);
-            appRow.setContentDescription(strValueOf + "，长按移除");
-            appRow.setOnLongClickListener(new View.OnLongClickListener() {
+            appIcon.setContentDescription(strValueOf + "，长按移除");
+            LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(32.0f), dp(32.0f));
+            iconLp.rightMargin = dp(8.0f);
+            appIcon.setOnLongClickListener(new View.OnLongClickListener() {
                 @Override // android.view.View.OnLongClickListener
                 public boolean onLongClick(View view) {
                     view.performHapticFeedback(0);
@@ -13107,25 +13103,21 @@ public class MainActivity extends Activity {
                     return true;
                 }
             });
-            appRows.addView(appRow);
+            appStrip.addView(appIcon, iconLp);
         }
-        if (arrayList.size() > 3) {
-            TextView more = tv("还有 " + (arrayList.size() - 3) + " 个", 12.0f, this.BODY, false);
-            more.setPadding(0, dp(2.0f), 0, dp(4.0f));
-            appRows.addView(more);
-        }
-        appRows.post(new Runnable() { // from class: com.eyecare.app.MainActivity.281
+        appScroll.setVisibility(arrayList.isEmpty() ? 8 : 0);
+        appStrip.post(new Runnable() { // from class: com.eyecare.app.MainActivity.280
             @Override // java.lang.Runnable
             public void run() {
-                for (int i = 0; i < appRows.getChildCount(); i++) {
-                    View childAt = appRows.getChildAt(i);
+                for (int i = 0; i < appStrip.getChildCount(); i++) {
+                    View childAt = appStrip.getChildAt(i);
                     childAt.setAlpha(0.0f);
                     childAt.setTranslationY(MainActivity.this.dp(6.0f));
                     childAt.animate().alpha(1.0f).translationY(0.0f).setStartDelay(((long) i) * 35).setDuration(MainActivity.D_BASE).setInterpolator(MainActivity.STANDARD).start();
                 }
             }
         });
-        new Runnable() { // from class: com.eyecare.app.MainActivity.282
+        new Runnable() { // from class: com.eyecare.app.MainActivity.281
             @Override // java.lang.Runnable
             public void run() {
                 Config configLoad2 = Config.load(MainActivity.this, null);
@@ -13138,7 +13130,7 @@ public class MainActivity extends Activity {
                 appCount.setVisibility(emptyApps ? 8 : 0);
                 appCount.setText(emptyApps ? "" : (configLoad2.whitelist.size() + " 个"));
                 appAction.setText(emptyApps ? "选择 ›" : "管理 ›");
-                appRows.setVisibility(emptyApps ? 8 : 0);
+                appScroll.setVisibility(emptyApps ? 8 : 0);
             }
         }.run();
         overlayShowPage(frameLayout, false, new Runnable() { // from class: com.eyecare.app.MainActivity.283
