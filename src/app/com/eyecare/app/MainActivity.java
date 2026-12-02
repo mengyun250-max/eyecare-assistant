@@ -798,7 +798,7 @@ public class MainActivity extends Activity {
     private static final float FS_LABEL = 12f;   // 行内标签
     private static final float FS_ROW = 14f;     // 紧凑行标题
     private static final float FS_TITLE = 14f;   // 行标题、卡标题
-    private static final float FS_CARD = 17f;    // 卡标题（大）
+    private static final float FS_CARD = 14f;    // 卡标题（与行同级，靠粗体区分）
     private static final float FS_BASE = 14f;    // 行标题基准
     private static final float FS_HERO = 17f;    // 主卡标题
     private static final float FS_HEAD_S = 17f;  // 小标题、弹窗标题
@@ -8503,7 +8503,7 @@ public class MainActivity extends Activity {
         EyeGlyph heroEye = new EyeGlyph(this);
         heroEye.setLayoutParams(new LinearLayout.LayoutParams(dp(16), dp(16)));
         heroHead.addView(heroEye);
-        TextView heroTitle = tv("护眼提醒", FS_HERO, TITLE, true);
+        TextView heroTitle = tv("护眼提醒", FS_CARD, TITLE, true);
         LinearLayout.LayoutParams htlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         htlp.leftMargin = dp(8);
