@@ -8610,94 +8610,107 @@ public class MainActivity extends Activity {
         c3.addView(modeHint);
 
         // 通知模式不弹浮窗、也没有休息时长，媒体暂停这条链路根本不会执行，
-        // 所以这一行只在全屏提醒下出现，免得变成一个拨了没反应的死开关。
+        // 所以「休息时」这张卡只在全屏提醒下出现，免得变成拨了没反应的死开关。
         boolean fullMode = !"notify".equals(cfg.mode);
-        if (fullMode) {
-        View modeHr = new View(this);
-        LinearLayout.LayoutParams modeHrLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
-        modeHrLp.topMargin = dp(12);
-        modeHr.setLayoutParams(modeHrLp);
-        modeHr.setBackgroundColor(DIVIDER);
-        c3.addView(modeHr);
-
-        LinearLayout mediaRow = new LinearLayout(this);
-        mediaRow.setOrientation(LinearLayout.HORIZONTAL);
-        mediaRow.setGravity(Gravity.CENTER_VERTICAL);
-        mediaRow.setPadding(0, dp(12), 0, 0);
-        LinearLayout mText = new LinearLayout(this);
-        mText.setOrientation(LinearLayout.VERTICAL);
-        mText.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        mText.addView(tv("休息时暂停媒体播放", FS_BASE, TITLE, false));
-        mediaRow.addView(mText);
-        final boolean capNone = mediaCap != null
-                && mediaCap.level == MediaCapability.Level.NONE;
-        EyeSwitch mainSw = sw("休息时暂停媒体播放", cfg.pauseMedia, new android.widget.CompoundButton.OnCheckedChangeListener() {
-            @Override public void onCheckedChanged(android.widget.CompoundButton b, boolean v) {
-                if (v == cfg.pauseMedia) return;
-                if (v && capNone) {
-                    // 能力不可用（NONE）时不允许新开启；已经开启的保留配置，仍可手动关闭。
-                    b.setChecked(false);
-                    Toast.makeText(MainActivity.this,
-                            "媒体暂停暂不可用：需要 Shizuku 或通知使用权",
-                            Toast.LENGTH_SHORT).show();
-                    return;
-                }
-                put("pauseMedia", v);
-                render();
-            }
-        });
-        if (capNone && !cfg.pauseMedia) {
-            mainSw.setEnabled(false);
-            mainSw.setAlpha(0.45f);
-        }
-        mediaRow.addView(mainSw);
-        c3.addView(mediaRow);
-        TextView mediaSub = tv("暂停抖音、B站、音乐等；直播与游戏内音频无效",
-                FS_TINY, BODY, false);
-        mediaSub.setPadding(0, dp(2), 0, 0);
-        mText.addView(mediaSub);
-        c3.addView(mediaStatusRow(cfg));
-
-        if (showMediaDetail) addMediaCapabilitySection(c3, cfg);
-
-        View forceHr = new View(this);
-        LinearLayout.LayoutParams forceHrLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
-        forceHrLp.topMargin = dp(12);
-        forceHr.setLayoutParams(forceHrLp);
-        forceHr.setBackgroundColor(DIVIDER);
-        c3.addView(forceHr);
-
-        LinearLayout forceRow = new LinearLayout(this);
-        forceRow.setOrientation(LinearLayout.HORIZONTAL);
-        forceRow.setGravity(Gravity.CENTER_VERTICAL);
-        forceRow.setPadding(0, dp(10), 0, 0);
-        LinearLayout fText = new LinearLayout(this);
-        fText.setOrientation(LinearLayout.VERTICAL);
-        fText.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        fText.addView(tv("休息不可跳过", FS_BASE, TITLE, false));
-        forceRow.addView(fText);
-        forceRow.addView(sw("休息不可跳过", cfg.forceRest, new android.widget.CompoundButton.OnCheckedChangeListener() {
-            @Override public void onCheckedChanged(android.widget.CompoundButton b, boolean v) {
-                if (v == cfg.forceRest) return;
-                if (v && !notifExitAvailable()) {
-                    toastSaved("先允许通知，才能用常驻通知结束休息");
-                    b.setChecked(false);
-                    return;
-                }
-                cfg.forceRest = v;
-                put("forceRest", v);
-            }
-        }));
-        c3.addView(forceRow);
-        TextView forceSub = tv("开启后双击不会关闭提醒；可在常驻通知结束休息",
-                FS_TINY, BODY, false);
-        forceSub.setPadding(0, dp(3), 0, 0);
-        fText.addView(forceSub);
-
-        }
         col.addView(c3);
+        if (fullMode) {
+            LinearLayout cRest = card();
+            cRest.addView(headerRow(R.drawable.ic_tune, "休息时", null));
+
+            final boolean capNone = mediaCap != null
+                    && mediaCap.level == MediaCapability.Level.NONE;
+
+            // 媒体暂停：标题 + 状态小字 + 开关；状态不再单独占一行
+            LinearLayout mediaRow = new LinearLayout(this);
+            mediaRow.setOrientation(LinearLayout.HORIZONTAL);
+            mediaRow.setGravity(Gravity.CENTER_VERTICAL);
+            mediaRow.setPadding(0, dp(12), 0, 0);
+            LinearLayout mText = new LinearLayout(this);
+            mText.setOrientation(LinearLayout.VERTICAL);
+            mText.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            mText.addView(tv("休息时暂停媒体播放", FS_BASE, TITLE, false));
+            mediaRow.addView(mText);
+            if (cfg.pauseMedia) {
+                String capLabel;
+                int capColor;
+                if (mediaCapChecking || mediaCap == null) {
+                    capLabel = "检测中…";
+                    capColor = BODY;
+                } else if (mediaCap.level == MediaCapability.Level.NONE) {
+                    capLabel = "不可用";
+                    capColor = Color.parseColor("#C0504D");
+                } else {
+                    capLabel = "可用";
+                    capColor = Color.parseColor(dark ? "#8FD3A0" : "#2F7A46");
+                }
+                TextView capChip = tv(capLabel, FS_MICRO, capColor, true);
+                capChip.setPadding(dp(8), dp(6), dp(8), dp(6));
+                capChip.setBackground(ripple(CHIP, R_SMALL));
+                capChip.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        showMediaDetail = !showMediaDetail;
+                        render();
+                    }
+                });
+                mediaRow.addView(capChip);
+            }
+            EyeSwitch mainSw = sw("休息时暂停媒体播放", cfg.pauseMedia, new android.widget.CompoundButton.OnCheckedChangeListener() {
+                @Override public void onCheckedChanged(android.widget.CompoundButton b, boolean v) {
+                    if (v == cfg.pauseMedia) return;
+                    if (v && capNone) {
+                        // 能力不可用（NONE）时不允许新开启；已经开启的保留配置，仍可手动关闭。
+                        b.setChecked(false);
+                        Toast.makeText(MainActivity.this,
+                                "媒体暂停暂不可用：需要 Shizuku 或通知使用权",
+                                Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    put("pauseMedia", v);
+                    render();
+                }
+            });
+            if (capNone && !cfg.pauseMedia) {
+                mainSw.setEnabled(false);
+                mainSw.setAlpha(0.45f);
+            }
+            mediaRow.addView(mainSw);
+            cRest.addView(mediaRow);
+
+            TextView mediaSub = tv("暂停抖音、B站、音乐等", FS_TINY, BODY, false);
+            mediaSub.setPadding(0, dp(2), 0, 0);
+            mText.addView(mediaSub);
+
+            if (showMediaDetail) addMediaCapabilitySection(cRest, cfg);
+
+            // 休息不可跳过
+            LinearLayout forceRow = new LinearLayout(this);
+            forceRow.setOrientation(LinearLayout.HORIZONTAL);
+            forceRow.setGravity(Gravity.CENTER_VERTICAL);
+            forceRow.setPadding(0, dp(14), 0, 0);
+            LinearLayout fText = new LinearLayout(this);
+            fText.setOrientation(LinearLayout.VERTICAL);
+            fText.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            fText.addView(tv("休息不可跳过", FS_BASE, TITLE, false));
+            forceRow.addView(fText);
+            forceRow.addView(sw("休息不可跳过", cfg.forceRest, new android.widget.CompoundButton.OnCheckedChangeListener() {
+                @Override public void onCheckedChanged(android.widget.CompoundButton b, boolean v) {
+                    if (v == cfg.forceRest) return;
+                    if (v && !notifExitAvailable()) {
+                        toastSaved("先允许通知，才能用常驻通知结束休息");
+                        b.setChecked(false);
+                        return;
+                    }
+                    cfg.forceRest = v;
+                    put("forceRest", v);
+                }
+            }));
+            cRest.addView(forceRow);
+            TextView forceSub = tv("开启后双击不会关闭", FS_TINY, BODY, false);
+            forceSub.setPadding(0, dp(3), 0, 0);
+            fText.addView(forceSub);
+
+            col.addView(cRest);
+        }
 
 
         // 低频入口各自独立成行，避免把两件事挤在同一张卡里。
