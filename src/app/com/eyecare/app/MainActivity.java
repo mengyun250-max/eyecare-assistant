@@ -4935,10 +4935,30 @@ public class MainActivity extends Activity {
                 holeR = w - dp(10);
                 holeB = c[1] - dp(14);
             } else if (step == 1) {
-                holeL = Math.max(dp(8), c[0] - dp(12));
-                holeT = c[1] - dp(10);
-                holeR = Math.min(w - dp(8), c[0] + chipsV.getWidth() + dp(176));
-                holeB = c[1] + chipsV.getHeight() + dp(10);
+                // 找到整条底栏：从「数字」格往上取一层（rowMain）或两层（dock），
+                // 只有宽度接近整屏、且高度像工具条时才采用，避免一口气框到整页。
+                View bar = chipsV;
+                if (chipsV.getParent() instanceof View) {
+                    View p1 = (View) chipsV.getParent();
+                    if (p1.getWidth() > bar.getWidth()) bar = p1;
+                }
+                if (bar.getParent() instanceof View) {
+                    View p2 = (View) bar.getParent();
+                    if (p2.getWidth() > bar.getWidth() && p2.getHeight() < dp(160)) bar = p2;
+                }
+                int[] b = new int[2];
+                bar.getLocationInWindow(b);
+                if (bar.getWidth() >= w - dp(80)) {
+                    holeL = Math.max(0, b[0] - dp(5));
+                    holeT = b[1] - dp(5);
+                    holeR = Math.min(w, b[0] + bar.getWidth() + dp(5));
+                    holeB = b[1] + bar.getHeight() + dp(5);
+                } else {
+                    holeL = Math.max(dp(8), c[0] - dp(12));
+                    holeT = c[1] - dp(10);
+                    holeR = Math.min(w - dp(8), c[0] + chipsV.getWidth() + dp(176));
+                    holeB = c[1] + chipsV.getHeight() + dp(10);
+                }
             } else {
                 holeL = Math.max(dp(8), d[0] - dp(8));
                 holeT = d[1] - dp(8);
