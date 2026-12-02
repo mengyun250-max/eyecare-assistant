@@ -10909,18 +10909,8 @@ public class MainActivity extends Activity {
         box.setLayoutParams(new LinearLayout.LayoutParams(w, h));
 
         if (isCard) {
-            // 卡片模式：不要外层卡片底，只保留一个内缩的小框 + 居中「默认」，
-            // 这样这一页看起来就是“一个框”，而不是“白卡里再套一个框”。
-            View inner = new View(this);
-            GradientDrawable frame = new GradientDrawable();
-            frame.setCornerRadius((float) dp(12.0f));
-            frame.setStroke(Math.max(1, dp(1.0f)),
-                    dark ? 0x44FFFFFF : ((ACCENT & 0x00FFFFFF) | 0x55000000));
-            inner.setBackground(frame);
-            FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(-1, -1);
-            flp.setMargins(dp(20.0f), dp(18.0f), dp(20.0f), dp(18.0f));
-            box.addView(inner, flp);
-
+            // 卡片模式：页面自身就是那一圈外框（SOFT 底 + 1dp 描边），这里不再加内框，
+            // 只居中放「默认」两个字。
             TextView label = tv("默认", 15.0f, dark ? 0xCCFFFFFF : 0x8C000000, false);
             box.addView(label, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         } else {
@@ -11013,7 +11003,7 @@ public class MainActivity extends Activity {
                 pg.setCornerRadius(dp(12));
                 pg.setColor(SOFT);
                 pg.setStroke(Math.max(1, dp(1)), DIVIDER);
-                if (i > 0) page.setBackground(pg);
+                page.setBackground(pg);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(sz[0], sz[1]);
                 if (i < names.size() - 1) lp.rightMargin = gap;
                 row.addView(page, lp);
