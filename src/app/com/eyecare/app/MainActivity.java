@@ -10917,7 +10917,6 @@ public class MainActivity extends Activity {
         private final int gap = dp(8);
         private final boolean hasPhotos;
         private int applied;
-        private long lastScrollAt;
         private final Runnable snapR = new Runnable() {
             @Override public void run() { snapTo(nearest(), true); }
         };
@@ -10975,14 +10974,9 @@ public class MainActivity extends Activity {
                 final int idx = i;
                 page.setOnClickListener(new View.OnClickListener() {
                     @Override public void onClick(View v) {
-                        // 停稳后才允许点开大图：刚滑过、还在吸附、或页面没对准时，只做吸附，避免误开
-                        if (idx > 0 && idx == applied
-                                && android.os.SystemClock.uptimeMillis() - lastScrollAt > 400
-                                && Math.abs(hsv.getScrollX() - targetX(applied)) <= dp(2)) {
-                            openBgViewer(names.get(idx));
-                        } else {
-                            snapTo(idx, true);
-                        }
+                        // 点一下即进入：先把该页吸附居中并设为当前背景，再打开大图，不再要求“先点一下吸附、再点一下进入”
+                        snapTo(idx, true);
+                        if (idx > 0) openBgViewer(names.get(idx));
                     }
                 });
             }
@@ -10995,9 +10989,8 @@ public class MainActivity extends Activity {
                 @Override public void onScrollChange(View v, int x, int y, int ox, int oy) {
                     updateVisuals();
                     ensureWindow(nearest());
-                    lastScrollAt = android.os.SystemClock.uptimeMillis();
                     uiH.removeCallbacks(snapR);
-                    uiH.postDelayed(snapR, 160);
+                    uiH.postDelayed(snapR, 120);
                 }
             });
         }
