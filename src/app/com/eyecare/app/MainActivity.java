@@ -9340,12 +9340,9 @@ public class MainActivity extends Activity {
         // 历史：只留入口行，完整记录与清理都在独立页。
         final List<HistRow> all = History.get(this).recent(0);
         int todaySum = History.get(this).sumToday();
-        String histSub = all.isEmpty()
-                ? "休息一次后出现在这里"
-                : "共 " + all.size() + " 次"
-                    + (todaySum > 0 ? " · 今天休息 " + Util.durBrief(todaySum) : "");
+        String histMeta = all.isEmpty() ? "暂无记录" : (all.size() + " 次");
         LinearLayout cHist = card();
-        cHist.addView(entryRow(R.drawable.ic_clock, "历史记录", histSub, new Runnable() {
+        cHist.addView(entryRowMeta(R.drawable.ic_clock, "历史记录", histMeta, BODY, new Runnable() {
             @Override public void run() { openHistoryPage(); }
         }));
 
@@ -9971,7 +9968,7 @@ public class MainActivity extends Activity {
                                 rawCount[0] = realCount;
                                 stats.setVisibility(realCount == 0 ? View.GONE : View.VISIBLE);
                                 stats.setText("共 " + realCount + " 次"
-                                        + (todaySec > 0 ? " · 今天休息 " + Util.durBrief(todaySec) : ""));
+                                        + (todaySec > 0 ? "，今天休息 " + Util.durBrief(todaySec) : ""));
                                 long spent = SystemClock.uptimeMillis() - started;
                                 if (spent < 120) {
                                     refs[0].run();
