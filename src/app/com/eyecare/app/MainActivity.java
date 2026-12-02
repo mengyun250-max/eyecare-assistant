@@ -7332,7 +7332,7 @@ public class MainActivity extends Activity {
         overlayShowPage(holder, true, null, "bggfull");
     }
 
-    /** 预览大图：点当前页打开；双击在 1x/2.5x 间切换，双指 1x~4x，放大后单指平移，单击关闭。 */
+    /** 预览大图：点当前页打开；双指 1x~4x，放大后单指平移；右上角 X / 点空白 / 返回键退出。 */
     private void openBgViewer(String name) {
         if (name == null) return;
         final java.io.File f = new java.io.File(BgStore.dir(this), name);
@@ -7347,14 +7347,16 @@ public class MainActivity extends Activity {
         }, "bgviewer");
     }
 
-    /** 全屏背景查看器：视图级缩放 + 平移，双击/双指共用同一套状态，不切图。 */
+    /** 全屏背景查看器：只做缩放与平移，退出必须是有意动作（X / 点空白 / 返回）。 */
     private final class BgViewer {
         final FrameLayout holder;
         private final ImageView iv;
         private final android.graphics.Bitmap bmp;
         private float s = 1f, tx, ty;
-        private float baseW, baseH;   // 适配屏幕后的显示尺寸（未缩放）
+        private float baseW, baseH;
         private final float[] last = new float[2];
+        private float downX, downY;
+        private boolean moved, multi, pinched;
 
         BgViewer(android.graphics.Bitmap b) {
             bmp = b;
@@ -7365,6 +7367,19 @@ public class MainActivity extends Activity {
             iv.setImageBitmap(bmp);
             holder.addView(iv, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+            FrameLayout closeW = new FrameLayout(MainActivity.this);
+            closeW.setBackground(bg(0x66000000, 20.0f));
+            closeW.addView(icon(R.drawable.ic_close, -1, 16.0f), new FrameLayout.LayoutParams(
+                    dp(16), dp(16), Gravity.CENTER));
+            FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(dp(40), dp(40),
+                    Gravity.TOP | Gravity.RIGHT);
+            clp.topMargin = dp(12);
+            clp.rightMargin = dp(12);
+            holder.addView(closeW, clp);
+            closeW.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { overlayCloseTop(); }
+            });
 
             holder.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
                 @Override public void onLayoutChange(View v, int left, int top, int right, int bottom,
@@ -7385,45 +7400,68 @@ public class MainActivity extends Activity {
 
             final android.view.ScaleGestureDetector sd = new android.view.ScaleGestureDetector(
                     MainActivity.this, new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                        @Override public boolean onScaleBegin(android.view.ScaleGestureDetector d) {
+                            pinched = true;
+                            return true;
+                        }
+
                         @Override public boolean onScale(android.view.ScaleGestureDetector d) {
                             iv.animate().cancel();
                             zoomBy(d.getScaleFactor(), d.getFocusX(), d.getFocusY());
                             return true;
                         }
                     });
-            final android.view.GestureDetector gd = new android.view.GestureDetector(
-                    MainActivity.this, new android.view.GestureDetector.SimpleOnGestureListener() {
-                        @Override public boolean onDoubleTap(android.view.MotionEvent e) {
-                            doubleTap(e.getX(), e.getY());
-                            return true;
-                        }
-
-                        @Override public boolean onSingleTapConfirmed(android.view.MotionEvent e) {
-                            overlayCloseTop();
-                            return true;
-                        }
-                    });
             holder.setOnTouchListener(new View.OnTouchListener() {
                 @Override public boolean onTouch(View v, android.view.MotionEvent e) {
-                    gd.onTouchEvent(e);
                     sd.onTouchEvent(e);
-                    if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
-                        last[0] = e.getX();
-                        last[1] = e.getY();
-                    } else if (e.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) {
-                        if (s > 1.001f && !sd.isInProgress() && e.getPointerCount() == 1) {
-                            iv.animate().cancel();
-                            tx += e.getX() - last[0];
-                            ty += e.getY() - last[1];
-                            last[0] = e.getX();
-                            last[1] = e.getY();
-                            clampT();
-                            apply();
-                        }
+                    switch (e.getActionMasked()) {
+                        case android.view.MotionEvent.ACTION_DOWN:
+                            downX = e.getX();
+                            downY = e.getY();
+                            last[0] = downX;
+                            last[1] = downY;
+                            moved = false;
+                            multi = false;
+                            pinched = false;
+                            break;
+                        case android.view.MotionEvent.ACTION_POINTER_DOWN:
+                            multi = true;
+                            break;
+                        case android.view.MotionEvent.ACTION_MOVE:
+                            if (e.getPointerCount() == 1 && !multi) {
+                                float dx = e.getX() - downX;
+                                float dy = e.getY() - downY;
+                                if (dx * dx + dy * dy > dp(8) * dp(8)) moved = true;
+                                if (s > 1.001f && !sd.isInProgress()) {
+                                    iv.animate().cancel();
+                                    tx += e.getX() - last[0];
+                                    ty += e.getY() - last[1];
+                                    clampT();
+                                    apply();
+                                }
+                                last[0] = e.getX();
+                                last[1] = e.getY();
+                            }
+                            break;
+                        case android.view.MotionEvent.ACTION_UP:
+                            // 只有“干净的单指点击 + 落在图片外”才关闭，缩放/拖动过的手势一律不算
+                            if (!multi && !moved && !pinched && !insideImage(e.getX(), e.getY())) {
+                                overlayCloseTop();
+                            }
+                            break;
+                        default:
+                            break;
                     }
                     return true;
                 }
             });
+        }
+
+        private boolean insideImage(float x, float y) {
+            float cx = holder.getWidth() / 2f + tx;
+            float cy = holder.getHeight() / 2f + ty;
+            return Math.abs(x - cx) <= baseW * s / 2f + 1f
+                    && Math.abs(y - cy) <= baseH * s / 2f + 1f;
         }
 
         private void apply() {
@@ -7451,23 +7489,6 @@ public class MainActivity extends Activity {
             s = ns;
             clampT();
             apply();
-        }
-
-        private void doubleTap(float fx, float fy) {
-            if (baseW <= 0f) return;
-            float target = s > 1.4f ? 1f : 2.5f;
-            float k = target / s;
-            float cx = holder.getWidth() / 2f;
-            float cy = holder.getHeight() / 2f;
-            tx = fx - cx - (fx - cx - tx) * k;
-            ty = fy - cy - (fy - cy - ty) * k;
-            s = target;
-            if (target == 1f) { tx = 0f; ty = 0f; }
-            clampT();
-            iv.animate().scaleX(s).scaleY(s).translationX(tx).translationY(ty)
-                    .setDuration(200)
-                    .setInterpolator(new android.view.animation.DecelerateInterpolator())
-                    .start();
         }
     }
 
@@ -10918,6 +10939,7 @@ public class MainActivity extends Activity {
         private final int gap = dp(8);
         private final boolean hasPhotos;
         private int applied;
+        private long lastScrollAt;
         private final Runnable snapR = new Runnable() {
             @Override public void run() { snapTo(nearest(), true); }
         };
@@ -10975,8 +10997,14 @@ public class MainActivity extends Activity {
                 final int idx = i;
                 page.setOnClickListener(new View.OnClickListener() {
                     @Override public void onClick(View v) {
-                        if (idx > 0 && idx == applied) openBgViewer(names.get(idx));
-                        else snapTo(idx, true);
+                        // 停稳后才允许点开大图：刚滑过、还在吸附、或页面没对准时，只做吸附，避免误开
+                        if (idx > 0 && idx == applied
+                                && android.os.SystemClock.uptimeMillis() - lastScrollAt > 400
+                                && Math.abs(hsv.getScrollX() - targetX(applied)) <= dp(2)) {
+                            openBgViewer(names.get(idx));
+                        } else {
+                            snapTo(idx, true);
+                        }
                     }
                 });
             }
@@ -10989,6 +11017,7 @@ public class MainActivity extends Activity {
                 @Override public void onScrollChange(View v, int x, int y, int ox, int oy) {
                     updateVisuals();
                     ensureWindow(nearest());
+                    lastScrollAt = android.os.SystemClock.uptimeMillis();
                     uiH.removeCallbacks(snapR);
                     uiH.postDelayed(snapR, 160);
                 }
