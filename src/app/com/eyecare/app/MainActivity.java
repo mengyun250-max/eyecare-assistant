@@ -9871,7 +9871,7 @@ public class MainActivity extends Activity {
                     boolean first = i == 0 || !Util.dayLabel(((HistItem) list.get(i - 1)).r.ts).equals(day);
                     boolean last = i == show - 1 || !Util.dayLabel(((HistItem) list.get(i + 1)).r.ts).equals(day);
                     body.addView(histRow(it, first, last),
-                            new LinearLayout.LayoutParams(-1, dp(44.0f)));
+                            new LinearLayout.LayoutParams(-1, -2));
                 }
                 if (list.size() > show) {
                     TextView more = tv("加载更多（剩余 " + (list.size() - show) + "）", 12.0f, ACCENT, false);
@@ -11696,13 +11696,14 @@ public class MainActivity extends Activity {
         LinearLayout linearLayout = new LinearLayout(this);
         linearLayout.setOrientation(0);
         linearLayout.setGravity(16);
-        linearLayout.setPadding(0, dp(12.0f), 0, dp(2.0f));
-        TextView textViewTv = tv(str, 12.0f, this.TITLE, true);
+        linearLayout.setPadding(dp(2.0f), dp(16.0f), dp(2.0f), dp(6.0f));
+        TextView textViewTv = tv(str, 12.5f, this.BODY, false);
+        textViewTv.setAlpha(0.8f);
         textViewTv.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1.0f));
         linearLayout.addView(textViewTv);
         if (str2 != null && str2.length() > 0) {
-            TextView textViewTv2 = tv(str2, 11.0f, this.BODY, false);
-            textViewTv2.setAlpha(0.75f);
+            TextView textViewTv2 = tv(str2, 12.5f, this.BODY, false);
+            textViewTv2.setAlpha(0.55f);
             linearLayout.addView(textViewTv2);
         }
         return linearLayout;
@@ -11710,62 +11711,101 @@ public class MainActivity extends Activity {
 
     /* JADX INFO: Access modifiers changed from: private */
     private View histRow(HistItem histItem, boolean z, boolean z2) {
-        String strTailText;
-        String strDurBrief;
         HistRow histRow = histItem.r;
-        LinearLayout linearLayout = new LinearLayout(this);
-        linearLayout.setOrientation(0);
-        linearLayout.setGravity(16);
-        linearLayout.addView(new HistRail(histStatusColor(histRow), z, z2), new LinearLayout.LayoutParams(dp(14.0f), -1));
-        TextView textViewTv = tv(Util.hm(histRow.ts), 14.0f, this.BODY, false);
-        textViewTv.setAlpha(0.72f);
-        textViewTv.setFontFeatureSettings("tnum");
-        textViewTv.setPadding(dp(4.0f), 0, 0, 0);
-        linearLayout.addView(textViewTv);
-        if ("failed".equals(histRow.status)) {
-            strTailText = "失败";
-        } else if ("fallback".equals(histRow.mode)) {
-            strTailText = "降级";
-        } else if (histRow.earlyExit) {
-            strTailText = "提前结束";
-        } else if ("quiet".equals(histRow.status)) {
-            strTailText = histRow.tailText();
-        } else if ("skipped".equals(histRow.status)) {
-            strTailText = histRow.tailText() == null ? "已跳过" : histRow.tailText();
-        } else {
-            strTailText = "完成";
-        }
-        boolean z3 = true;
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(0);
+        row.setGravity(16);
+
+        TextView time = tv(Util.hm(histRow.ts), 13.0f, this.BODY, false);
+        time.setAlpha(0.72f);
+        time.setFontFeatureSettings("tnum");
+        time.setGravity(5);
+        LinearLayout.LayoutParams timeLp = new LinearLayout.LayoutParams(dp(40.0f), -2);
+        timeLp.rightMargin = dp(10.0f);
+        row.addView(time, timeLp);
+
+        String title;
         if (histItem.count > 1) {
-            strTailText = "熄屏跳过 ×" + histItem.count;
+            title = "熄屏跳过 ×" + histItem.count;
         } else if (histRow.pkg != null && histRow.pkg.length() > 0) {
-            strTailText = Util.appLabel(this, histRow.pkg) + "，" + strTailText;
-        }
-        TextView textViewTv2 = tv(strTailText, 14.0f, this.TITLE, false);
-        LinearLayout.LayoutParams layoutParams = new LinearLayout.LayoutParams(0, -2, 1.0f);
-        layoutParams.leftMargin = dp(12.0f);
-        layoutParams.rightMargin = dp(8.0f);
-        linearLayout.addView(textViewTv2, layoutParams);
-        if (histItem.count > 1) {
-            strDurBrief = Util.hm(histItem.firstTs) + "–" + Util.hm(histRow.ts);
-        } else if ("quiet".equals(histRow.status)) {
-            strDurBrief = "quiet_now".equals(histRow.reason)
-                    ? (Util.hm(histRow.ts) + " 起")
-                    : (Util.hm(histRow.ts) + "–" + Util.hm(histRow.ts + Math.max(0, histRow.breakSec) * 1000L));
-            z3 = false;
+            title = Util.appLabel(this, histRow.pkg);
         } else {
-            strDurBrief = histRow.breakSec > 0 ? Util.durBrief(histRow.breakSec) : null;
-            z3 = false;
+            title = histRow.tailText();
         }
-        if (strDurBrief != null) {
-            TextView textViewTv3 = tv(strDurBrief, 12.0f, histStatusColor(histRow), false);
-            textViewTv3.setFontFeatureSettings("tnum");
-            if (z3) {
-                textViewTv3.setAlpha(0.6f);
-            }
-            linearLayout.addView(textViewTv3);
+        TextView name = tv(title, 16.0f, this.TITLE, false);
+        name.setSingleLine(true);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        row.addView(name, new LinearLayout.LayoutParams(0, -2, 1.0f));
+
+        String tag = histTag(histItem);
+        if (tag != null && tag.equals(title)) {
+            tag = null;
         }
-        return linearLayout;
+        if (tag != null) {
+            int tagColor = histStatusColor(histRow);
+            TextView tagView = tv(tag, 11.0f, tagColor, false);
+            tagView.setPadding(dp(6.0f), dp(2.0f), dp(6.0f), dp(2.0f));
+            tagView.setBackground(bg((tagColor & 0x00FFFFFF) | 0x1F000000, 6.0f));
+            LinearLayout.LayoutParams tagLp = new LinearLayout.LayoutParams(-2, -2);
+            tagLp.leftMargin = dp(8.0f);
+            row.addView(tagView, tagLp);
+        }
+
+        String dur = histDur(histItem);
+        if (dur != null) {
+            TextView durView = tv(dur, 13.0f, this.BODY, false);
+            durView.setAlpha(0.75f);
+            durView.setFontFeatureSettings("tnum");
+            LinearLayout.LayoutParams durLp = new LinearLayout.LayoutParams(-2, -2);
+            durLp.leftMargin = dp(10.0f);
+            row.addView(durView, durLp);
+        }
+
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(1);
+        wrap.addView(row, new LinearLayout.LayoutParams(-1, dp(46.0f)));
+        if (!z2) {
+            View line = new View(this);
+            line.setBackgroundColor(this.DIVIDER);
+            LinearLayout.LayoutParams lineLp = new LinearLayout.LayoutParams(-1, Math.max(1, dp(1.0f)));
+            lineLp.leftMargin = dp(50.0f);
+            wrap.addView(line, lineLp);
+        }
+        return wrap;
+    }
+
+    private String histTag(HistItem item) {
+        HistRow r = item.r;
+        if (item.count > 1) {
+            return "跳过";
+        }
+        if ("failed".equals(r.status)) {
+            return "失败";
+        }
+        if ("fallback".equals(r.mode)) {
+            return "降级";
+        }
+        if (r.earlyExit) {
+            return "提前结束";
+        }
+        if ("quiet".equals(r.status)) {
+            return r.tailText();
+        }
+        if ("skipped".equals(r.status)) {
+            return r.tailText() == null ? "跳过" : r.tailText();
+        }
+        return null;
+    }
+
+    private String histDur(HistItem item) {
+        HistRow r = item.r;
+        if (item.count > 1) {
+            return Util.hm(item.firstTs) + "–" + Util.hm(r.ts);
+        }
+        if ("quiet".equals(r.status)) {
+            return "quiet_now".equals(r.reason) ? "进行中" : Util.durBrief(r.breakSec);
+        }
+        return r.breakSec > 0 ? Util.durBrief(r.breakSec) : null;
     }
 
     private class HistRail extends View {
