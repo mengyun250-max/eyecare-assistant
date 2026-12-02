@@ -3871,8 +3871,10 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
-        rowMain.addView(elemChip, new LinearLayout.LayoutParams(0,
-                ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        LinearLayout.LayoutParams elemLp = new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.MATCH_PARENT, 1.45f);   // 首格多分一点：两字标签不再被挤掉
+        elemChip.setPadding(dp(2), 0, dp(4), 0);
+        rowMain.addView(elemChip, elemLp);
         edSelChip = elemChip;
 
         View sep = new View(this);
@@ -4905,10 +4907,10 @@ public class MainActivity extends Activity {
             if (getParent() == null) return;
             step = s;
             bubble.setText(s == 0
-                    ? "点画面里的字就能选中；按住拖动位置，两指缩放大小。\n\n轻点继续"
+                    ? "1 / 3\n\n点画面里的字就能选中，比如这个大数字；拖动移动，两指缩放。\n轻点继续"
                     : s == 1
-                    ? "在底栏切换要调的那段：数字、标题或文案。\n\n轻点继续"
-                    : "改完点「✓ 完成」保存；左上角「✕」不保存。\n\n轻点开始");
+                    ? "2 / 3\n\n在底栏切换要调整的段落：数字、标题或文案。\n轻点继续"
+                    : "3 / 3\n\n改完点「✓ 完成」保存；左上角「✕」不保存。\n轻点开始");
             post(new Runnable() {
                 @Override public void run() { layoutStep(); }
             });
@@ -4951,7 +4953,7 @@ public class MainActivity extends Activity {
         private void placeBubble() {
             int w = getWidth();
             int h = getHeight();
-            int maxW = Math.max(dp(120), w - dp(32));
+            int maxW = Math.min(dp(300), Math.max(dp(160), w - dp(56)));
             bubble.measure(android.view.View.MeasureSpec.makeMeasureSpec(maxW,
                             android.view.View.MeasureSpec.AT_MOST),
                     android.view.View.MeasureSpec.UNSPECIFIED);
@@ -4960,11 +4962,14 @@ public class MainActivity extends Activity {
             int x = Math.max(dp(16), Math.min(w - bw - dp(16), (holeL + holeR - bw) / 2));
             int y;
             if (step == 0) {
-                y = Math.max(holeT + dp(12), holeB - bh - dp(12));
-            } else {
-                int below = holeB + dp(12);
+                // 第一格的目标是整块画布：气泡放竖直中部（照片区），避开顶部的数字与底部的说明文字
+                y = Math.max(holeT + dp(12), holeT + (holeB - holeT - bh) / 2);
+            } else if (step == 1) {
                 int above = holeT - bh - dp(12);
-                y = below + bh <= h - dp(20) ? below : Math.max(dp(20), above);
+                y = above >= dp(20) ? above : holeB + dp(12);
+            } else {
+                int below = holeB + dp(14);
+                y = below + bh <= h - dp(20) ? below : Math.max(dp(20), holeT - bh - dp(12));
             }
             FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) bubble.getLayoutParams();
             lp.gravity = Gravity.TOP | Gravity.LEFT;
@@ -4979,7 +4984,7 @@ public class MainActivity extends Activity {
             if (w <= 0 || h <= 0) return;
             if (holeR <= holeL || holeB <= holeT) return;   // 还没定位好：先不遮屏，避免黑一帧
             android.graphics.Paint p = new android.graphics.Paint();
-            p.setColor(0xB3000000);
+            p.setColor(0xCC000000);
             c.drawRect(0, 0, w, holeT, p);
             c.drawRect(0, holeB, w, h, p);
             c.drawRect(0, holeT, holeL, holeB, p);
@@ -4987,8 +4992,8 @@ public class MainActivity extends Activity {
             android.graphics.Paint st = new android.graphics.Paint(
                     android.graphics.Paint.ANTI_ALIAS_FLAG);
             st.setStyle(android.graphics.Paint.Style.STROKE);
-            st.setStrokeWidth(dp(1.5f));
-            st.setColor(0xCCFFFFFF);
+            st.setStrokeWidth(dp(2f));
+            st.setColor(0xFF8FB8FF);
             c.drawRoundRect(holeL, holeT, holeR, holeB, dp(14), dp(14), st);
         }
 
