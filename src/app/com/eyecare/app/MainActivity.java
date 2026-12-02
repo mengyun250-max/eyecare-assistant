@@ -9906,7 +9906,7 @@ public class MainActivity extends Activity {
                     }
                 });
                 footer.addView(clear);
-                clampScrollH(scroll, show * 44 + heads * 30);
+                clampScrollH(scroll, show * 47 + heads * 42 + 2);
             }
         };
 
