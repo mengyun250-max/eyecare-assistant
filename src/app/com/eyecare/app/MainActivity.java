@@ -10907,28 +10907,28 @@ public class MainActivity extends Activity {
         boolean isCard = "card".equals(cfg.uiStyle);
         FrameLayout box = new FrameLayout(this);
         box.setLayoutParams(new LinearLayout.LayoutParams(w, h));
-        GradientDrawable bgd = new GradientDrawable();
-        bgd.setCornerRadius((float) dp(12.0f));
-        bgd.setColor(Color.parseColor(dark ? "#121218" : "#FDFBFF"));
-        bgd.setStroke(Math.max(1, dp(1.0f)), DIVIDER);
-        box.setBackground(bgd);
 
         if (isCard) {
-            // 卡片模式：不再缩小文字，改用一圈内嵌细边(品牌色 20% 透明度) + 居中「默认」，
-            // 让它像一张留白的卡，而不是一块空白的底板。
+            // 卡片模式：不要外层卡片底，只保留一个内缩的小框 + 居中「默认」，
+            // 这样这一页看起来就是“一个框”，而不是“白卡里再套一个框”。
             View inner = new View(this);
             GradientDrawable frame = new GradientDrawable();
-            frame.setCornerRadius((float) dp(10.0f));
+            frame.setCornerRadius((float) dp(12.0f));
             frame.setStroke(Math.max(1, dp(1.0f)),
-                    dark ? 0x2EFFFFFF : ((ACCENT & 0x00FFFFFF) | 0x33000000));
+                    dark ? 0x44FFFFFF : ((ACCENT & 0x00FFFFFF) | 0x55000000));
             inner.setBackground(frame);
             FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(-1, -1);
-            flp.setMargins(dp(12.0f), dp(12.0f), dp(12.0f), dp(12.0f));
+            flp.setMargins(dp(20.0f), dp(18.0f), dp(20.0f), dp(18.0f));
             box.addView(inner, flp);
 
             TextView label = tv("默认", 15.0f, dark ? 0xCCFFFFFF : 0x8C000000, false);
             box.addView(label, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         } else {
+            GradientDrawable bgd = new GradientDrawable();
+            bgd.setCornerRadius((float) dp(12.0f));
+            bgd.setColor(Color.parseColor(dark ? "#121218" : "#FDFBFF"));
+            bgd.setStroke(Math.max(1, dp(1.0f)), DIVIDER);
+            box.setBackground(bgd);
             ImageView textLayer = new ImageView(this);
             textLayer.setScaleType(ImageView.ScaleType.FIT_XY);
             textLayer.setImageBitmap(previewTextBitmap(cfg, w, h, !dark));
@@ -11012,7 +11012,7 @@ public class MainActivity extends Activity {
                 pg.setCornerRadius(dp(12));
                 pg.setColor(SOFT);
                 pg.setStroke(Math.max(1, dp(1)), DIVIDER);
-                page.setBackground(pg);
+                if (i > 0) page.setBackground(pg);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(sz[0], sz[1]);
                 if (i < names.size() - 1) lp.rightMargin = gap;
                 row.addView(page, lp);
