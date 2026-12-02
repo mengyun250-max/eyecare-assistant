@@ -11005,7 +11005,8 @@ public class MainActivity extends Activity {
 
             for (int i = 0; i < names.size(); i++) {
                 File f = i == 0 ? null : list.get(i - 1);
-                int[] sz = previewSize(cfg, f);
+                // 卡片模式下默认页跟随第一张照片的长宽，整页模式仍是 76:169
+                int[] sz = previewSize(cfg, i == 0 && !list.isEmpty() ? list.get(0) : f);
                 FrameLayout page = new FrameLayout(MainActivity.this);
                 page.setClipChildren(false);
                 GradientDrawable pg = new GradientDrawable();
@@ -11208,7 +11209,8 @@ public class MainActivity extends Activity {
             if (i == 0) {
                 if (hasPhotos) {
                     if ("card".equals(cfg.uiStyle)) {
-                        pv = defaultBgPreview(cfg, dp(205), dp(154));
+                        LinearLayout.LayoutParams plp = (LinearLayout.LayoutParams) p.getLayoutParams();
+                        pv = defaultBgPreview(cfg, plp.width, plp.height);
                     } else {
                         pv = defaultBgPreview(cfg, Math.round(dp(154) * 76.0f / 169.0f), dp(154));
                     }
