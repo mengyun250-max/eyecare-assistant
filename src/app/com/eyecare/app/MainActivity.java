@@ -999,6 +999,14 @@ public class MainActivity extends Activity {
         return when + " " + hmOf(c.quietStart) + " 开始";
     }
 
+    /** 时段面板的状态行：关闭时隐藏，开启时按是否静默着色 */
+    private void applyQuietStatus(TextView v, Config c) {
+        v.setText(quietStatusText(c));
+        boolean on = c.quietOn;
+        v.setVisibility(on ? View.VISIBLE : View.GONE);
+        v.setTextColor(on && Config.inQuiet(c, System.currentTimeMillis()) ? ACCENT : BODY);
+    }
+
     /** 周六 / 周日 */
     private static String weekdayName(long ts) {
         java.util.Calendar cal = java.util.Calendar.getInstance();
@@ -12864,7 +12872,6 @@ public class MainActivity extends Activity {
 
     /* JADX INFO: Access modifiers changed from: private */
     private void openQuietPage() {
-        String strValueOf;
         FrameLayout frameLayout = new FrameLayout(this);
         frameLayout.setBackgroundColor(SCRIM);
         LinearLayout linearLayout = new LinearLayout(this);
@@ -12883,7 +12890,9 @@ public class MainActivity extends Activity {
         textViewTv.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1.0f));
         linearLayout2.addView(textViewTv);
         TextView textViewTv2 = tv("完成", 14.0f, this.ACCENT, true);
-        textViewTv2.setPadding(dp(12.0f), dp(6.0f), dp(12.0f), dp(6.0f));
+        textViewTv2.setPadding(dp(12.0f), dp(10.0f), dp(12.0f), dp(10.0f));
+        textViewTv2.setMinHeight(dp(44.0f));
+        textViewTv2.setGravity(Gravity.CENTER);
         textViewTv2.setBackground(ripple(this.CHIP, 12.0f));
         textViewTv2.setOnClickListener(new View.OnClickListener() { // from class: com.eyecare.app.MainActivity.271
             @Override // android.view.View.OnClickListener
@@ -12894,8 +12903,8 @@ public class MainActivity extends Activity {
         linearLayout2.addView(textViewTv2);
         linearLayout.addView(linearLayout2);
         Config configLoad = Config.load(this, null);
-        final TextView textViewTv3 = tv(quietStatusText(configLoad), 12.0f, this.BODY, false);
-        textViewTv3.setAlpha(0.8f);
+        final TextView textViewTv3 = tv(quietStatusText(configLoad), 12.0f, this.ACCENT, false);
+        applyQuietStatus(textViewTv3, configLoad);
         LinearLayout linearLayout3 = new LinearLayout(this);
         linearLayout3.setOrientation(1);
         linearLayout3.setBackground(bg(this.SOFT, 16.0f));
@@ -12905,9 +12914,10 @@ public class MainActivity extends Activity {
         linearLayout4.setOrientation(0);
         linearLayout4.setGravity(16);
         linearLayout4.setPadding(0, dp(8.0f), 0, dp(8.0f));
+        linearLayout4.setMinimumHeight(dp(56.0f));
         LinearLayout heroCol = new LinearLayout(this);
         heroCol.setOrientation(1);
-        heroCol.addView(tv("免打扰", 15.0f, this.TITLE, true));
+        heroCol.addView(tv("免打扰", 14.0f, this.TITLE, true));
         heroCol.addView(textViewTv3, new LinearLayout.LayoutParams(-2, -2));
         linearLayout4.addView(heroCol, new LinearLayout.LayoutParams(0, -2, 1.0f));
         final EyeSwitch eyeSwitchSw = sw("免打扰时段开关", configLoad.quietOn, new CompoundButton.OnCheckedChangeListener() { // from class: com.eyecare.app.MainActivity.272
@@ -12916,9 +12926,7 @@ public class MainActivity extends Activity {
                 MainActivity.this.put("quietOn", Boolean.valueOf(z));
                 MainActivity.this.applyQuietSchedule();
                 MainActivity.this.render();
-                TextView textView = textViewTv3;
-                MainActivity mainActivity = MainActivity.this;
-                textView.setText(mainActivity.quietStatusText(Config.load(mainActivity, null)));
+                applyQuietStatus(textViewTv3, Config.load(MainActivity.this, null));
             }
         });
         linearLayout4.addView(eyeSwitchSw);
@@ -12927,7 +12935,7 @@ public class MainActivity extends Activity {
         final TextView textViewTv5 = tv(Config.daysLabel(configLoad.quietDays), 12.0f, this.TITLE, false);
         final TextView textViewTv6 = tv(hmOf(configLoad.quietStart), 12.0f, this.TITLE, false);
         final TextView textViewTv7 = tv(hmOf(configLoad.quietEnd), 12.0f, this.TITLE, false);
-        LinearLayout linearLayoutQuietRow = quietRow("适用", textViewTv5);
+        LinearLayout linearLayoutQuietRow = quietRow("适用日期", textViewTv5);
         View.OnClickListener onClickListener = new View.OnClickListener() { // from class: com.eyecare.app.MainActivity.273
             @Override // android.view.View.OnClickListener
             public void onClick(View view) {
@@ -12938,14 +12946,13 @@ public class MainActivity extends Activity {
                         textViewTv5.setText(Config.daysLabel(configLoad2.quietDays));
                         textViewTv6.setText(MainActivity.hmOf(configLoad2.quietStart));
                         textViewTv7.setText(MainActivity.hmOf(configLoad2.quietEnd));
-                        textViewTv3.setText(MainActivity.this.quietStatusText(configLoad2));
+                        MainActivity.this.applyQuietStatus(textViewTv3, configLoad2);
                     }
                 });
             }
         };
         TextView textView = textViewTv6;
         TextView textView2 = textViewTv7;
-        TextView textView3 = textViewTv3;
         final TextView qStartV = textViewTv6;
         final TextView qEndV = textViewTv7;
         final TextView qStatusV = textViewTv3;
@@ -12956,6 +12963,7 @@ public class MainActivity extends Activity {
         linearLayout5.setOrientation(0);
         linearLayout5.setGravity(16);
         linearLayout5.setPadding(0, dp(6.0f), 0, dp(6.0f));
+        linearLayout5.setMinimumHeight(dp(44.0f));
         linearLayout5.addView(tv("时段", 12.0f, this.BODY, false), new LinearLayout.LayoutParams(0, -2, 1.0f));
         textView.setPadding(dp(6.0f), dp(4.0f), dp(6.0f), dp(4.0f));
         textView2.setPadding(dp(6.0f), dp(4.0f), dp(6.0f), dp(4.0f));
@@ -12975,7 +12983,7 @@ public class MainActivity extends Activity {
                         MainActivity.this.put("quietStart", Integer.valueOf(i));
                         MainActivity.this.applyQuietSchedule();
                         qStartV.setText(MainActivity.hmOf(i));
-                        qStatusV.setText(MainActivity.this.quietStatusText(Config.load(MainActivity.this, null)));
+                        MainActivity.this.applyQuietStatus(qStatusV, Config.load(MainActivity.this, null));
                     }
                 });
             }
@@ -12990,7 +12998,7 @@ public class MainActivity extends Activity {
                         MainActivity.this.put("quietEnd", Integer.valueOf(i));
                         MainActivity.this.applyQuietSchedule();
                         qEndV.setText(MainActivity.hmOf(i));
-                        qStatusV.setText(MainActivity.this.quietStatusText(Config.load(MainActivity.this, null)));
+                        MainActivity.this.applyQuietStatus(qStatusV, Config.load(MainActivity.this, null));
                     }
                 });
             }
@@ -13024,10 +13032,15 @@ public class MainActivity extends Activity {
         linearLayout7.setOrientation(0);
         linearLayout7.setGravity(16);
         linearLayout7.setBackground(ripple(0, 0.0f));
-        linearLayout7.setPadding(dp(14.0f), dp(FS_TINY), dp(14.0f), dp(FS_TINY));
-        final TextView textViewTv11 = tv("", 15.0f, this.TITLE, true);
-        linearLayout7.addView(textViewTv11, new LinearLayout.LayoutParams(0, -2, 1.0f));
-        final TextView appAction = tv("管理 ›", 13.0f, this.ACCENT, true);
+        linearLayout7.setPadding(dp(14.0f), 0, dp(14.0f), 0);
+        linearLayout7.setMinimumHeight(dp(44.0f));
+        linearLayout7.addView(tv("应用", 14.0f, this.TITLE, true));
+        final TextView appCount = tv("", 12.0f, this.BODY, false);
+        LinearLayout.LayoutParams appCountLp = new LinearLayout.LayoutParams(-2, -2);
+        appCountLp.leftMargin = dp(8.0f);
+        linearLayout7.addView(appCount, appCountLp);
+        linearLayout7.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1.0f));
+        final TextView appAction = tv("管理 ›", 14.0f, this.ACCENT, true);
         linearLayout7.addView(appAction);
         linearLayout7.setOnClickListener(new View.OnClickListener() { // from class: com.eyecare.app.MainActivity.279
             @Override // android.view.View.OnClickListener
@@ -13037,56 +13050,75 @@ public class MainActivity extends Activity {
             }
         });
         linearLayout6.addView(linearLayout7);
-        HorizontalScrollView horizontalScrollView = new HorizontalScrollView(this);
-        horizontalScrollView.setHorizontalScrollBarEnabled(false);
-        horizontalScrollView.setOverScrollMode(2);
-        LinearLayout linearLayout8 = new LinearLayout(this);
-        linearLayout8.setOrientation(0);
-        linearLayout8.setPadding(dp(14.0f), 0, dp(12.0f), dp(12.0f));
-        horizontalScrollView.addView(linearLayout8, new LinearLayout.LayoutParams(-2, -2));
-        linearLayout6.addView(horizontalScrollView);
+        TextView appHint = tv("使用这些应用时不弹护眼提醒", 12.0f, this.BODY, false);
+        appHint.setPadding(dp(14.0f), 0, dp(14.0f), dp(8.0f));
+        linearLayout6.addView(appHint);
+        final LinearLayout appRows = new LinearLayout(this);
+        appRows.setOrientation(1);
+        appRows.setPadding(dp(14.0f), 0, dp(14.0f), dp(12.0f));
+        linearLayout6.addView(appRows);
         PackageManager packageManager = getPackageManager();
-        DisplayMetrics displayMetrics = getResources().getDisplayMetrics();
-        Math.round((dp(FS_COUNT) * displayMetrics.density) / displayMetrics.density);
         ArrayList<String> arrayList = new ArrayList();
         if (configLoad.whitelist != null) {
             arrayList.addAll(configLoad.whitelist);
         }
-        for (String str : arrayList) {
+        for (int i = 0; i < arrayList.size() && i < 3; i++) {
+            final String str = arrayList.get(i);
+            LinearLayout appRow = new LinearLayout(this);
+            appRow.setOrientation(0);
+            appRow.setGravity(16);
+            appRow.setMinimumHeight(dp(48.0f));
+            appRow.setBackground(ripple(0, 0.0f));
             ImageView imageView = new ImageView(this);
             imageView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
             GradientDrawable gradientDrawable2 = new GradientDrawable();
-            TextView textView4 = textView3;
-            gradientDrawable2.setCornerRadius(dp(11.0f));
+            gradientDrawable2.setCornerRadius(dp(8.0f));
             gradientDrawable2.setColor(this.SOFT);
             imageView.setBackground(gradientDrawable2);
             imageView.setClipToOutline(true);
+            String strValueOf;
             try {
                 imageView.setImageDrawable(packageManager.getApplicationIcon(str));
                 strValueOf = String.valueOf(packageManager.getApplicationLabel(packageManager.getApplicationInfo(str, 0)));
             } catch (Exception unused) {
                 strValueOf = str;
             }
-            imageView.setContentDescription(strValueOf + "，长按移除");
-            LinearLayout.LayoutParams layoutParams = new LinearLayout.LayoutParams(dp(FS_COUNT), dp(FS_COUNT));
-            layoutParams.rightMargin = dp(8.0f);
-            imageView.setLayoutParams(layoutParams);
-            LinearLayout linearLayout9 = linearLayout8;
-            imageView.setOnLongClickListener(new AnonymousClass280(str, textViewTv11, linearLayout9, horizontalScrollView));
-            linearLayout9.addView(imageView);
-            textView3 = textView4;
-            linearLayout8 = linearLayout9;
+            imageView.setContentDescription(strValueOf);
+            appRow.addView(imageView, new LinearLayout.LayoutParams(dp(32.0f), dp(32.0f)));
+            TextView appName = tv(strValueOf, 14.0f, this.TITLE, false);
+            LinearLayout.LayoutParams appNameLp = new LinearLayout.LayoutParams(0, -2, 1.0f);
+            appNameLp.leftMargin = dp(12.0f);
+            appRow.addView(appName, appNameLp);
+            appRow.setContentDescription(strValueOf + "，长按移除");
+            appRow.setOnLongClickListener(new View.OnLongClickListener() {
+                @Override // android.view.View.OnLongClickListener
+                public boolean onLongClick(View view) {
+                    view.performHapticFeedback(0);
+                    Config c = Config.load(MainActivity.this, null);
+                    HashSet<String> set = new HashSet<>();
+                    if (c.whitelist != null) {
+                        set.addAll(c.whitelist);
+                    }
+                    set.remove(str);
+                    MainActivity.this.put("whitelist", set);
+                    MainActivity.this.render();
+                    MainActivity.this.overlayCloseTop();
+                    MainActivity.this.openQuietPage();
+                    return true;
+                }
+            });
+            appRows.addView(appRow);
         }
-        final TextView textView5 = textView3;
-        final TextView textView6 = textView;
-        final LinearLayout linearLayout10 = linearLayout8;
-        final TextView textView7 = textView2;
-        horizontalScrollView.setVisibility(arrayList.isEmpty() ? 8 : 0);
-        linearLayout10.post(new Runnable() { // from class: com.eyecare.app.MainActivity.281
+        if (arrayList.size() > 3) {
+            TextView more = tv("还有 " + (arrayList.size() - 3) + " 个", 12.0f, this.BODY, false);
+            more.setPadding(0, dp(2.0f), 0, dp(4.0f));
+            appRows.addView(more);
+        }
+        appRows.post(new Runnable() { // from class: com.eyecare.app.MainActivity.281
             @Override // java.lang.Runnable
             public void run() {
-                for (int i = 0; i < linearLayout10.getChildCount(); i++) {
-                    View childAt = linearLayout10.getChildAt(i);
+                for (int i = 0; i < appRows.getChildCount(); i++) {
+                    View childAt = appRows.getChildAt(i);
                     childAt.setAlpha(0.0f);
                     childAt.setTranslationY(MainActivity.this.dp(6.0f));
                     childAt.animate().alpha(1.0f).translationY(0.0f).setStartDelay(((long) i) * 35).setDuration(MainActivity.D_BASE).setInterpolator(MainActivity.STANDARD).start();
@@ -13096,25 +13128,17 @@ public class MainActivity extends Activity {
         new Runnable() { // from class: com.eyecare.app.MainActivity.282
             @Override // java.lang.Runnable
             public void run() {
-                String str2;
-                int i;
                 Config configLoad2 = Config.load(MainActivity.this, null);
                 eyeSwitchSw.setChecked(configLoad2.quietOn);
                 textViewTv5.setText(Config.daysLabel(configLoad2.quietDays));
-                textView6.setText(MainActivity.hmOf(configLoad2.quietStart));
-                textView7.setText(MainActivity.hmOf(configLoad2.quietEnd));
-                textView5.setText(MainActivity.this.quietStatusText(configLoad2));
+                textViewTv6.setText(MainActivity.hmOf(configLoad2.quietStart));
+                textViewTv7.setText(MainActivity.hmOf(configLoad2.quietEnd));
+                applyQuietStatus(textViewTv3, configLoad2);
                 boolean emptyApps = configLoad2.whitelist == null || configLoad2.whitelist.isEmpty();
-                textViewTv11.setText(emptyApps ? "还没有选择应用" : (configLoad2.whitelist.size() + " 个应用"));
+                appCount.setVisibility(emptyApps ? 8 : 0);
+                appCount.setText(emptyApps ? "" : (configLoad2.whitelist.size() + " 个"));
                 appAction.setText(emptyApps ? "选择 ›" : "管理 ›");
-                TextView textView9 = textView5;
-                if (configLoad2.quietOn && Config.inQuiet(configLoad2, System.currentTimeMillis())) {
-                    i = MainActivity.this.ACCENT;
-                } else {
-                    boolean z = configLoad2.quietOn;
-                    i = MainActivity.this.BODY;
-                }
-                textView9.setTextColor(i);
+                appRows.setVisibility(emptyApps ? 8 : 0);
             }
         }.run();
         overlayShowPage(frameLayout, false, new Runnable() { // from class: com.eyecare.app.MainActivity.283
@@ -13123,72 +13147,6 @@ public class MainActivity extends Activity {
                 MainActivity.this.render();
             }
         }, "quiet");
-    }
-
-    /* JADX INFO: renamed from: com.eyecare.app.MainActivity$280, reason: invalid class name */
-    class AnonymousClass280 implements View.OnLongClickListener {
-        final /* synthetic */ TextView val$exSub;
-        final /* synthetic */ HorizontalScrollView val$hs;
-        final /* synthetic */ String val$pkg;
-        final /* synthetic */ LinearLayout val$strip;
-
-        AnonymousClass280(String str, TextView textView, LinearLayout linearLayout, HorizontalScrollView horizontalScrollView) {
-            this.val$pkg = str;
-            this.val$exSub = textView;
-            this.val$strip = linearLayout;
-            this.val$hs = horizontalScrollView;
-        }
-
-        @Override // android.view.View.OnLongClickListener
-        public boolean onLongClick(final View view) {
-            String str;
-            view.performHapticFeedback(0);
-            Config configLoad = Config.load(MainActivity.this, null);
-            HashSet hashSet = new HashSet();
-            if (configLoad.whitelist != null) {
-                hashSet.addAll(configLoad.whitelist);
-            }
-            hashSet.remove(this.val$pkg);
-            MainActivity.this.put("whitelist", hashSet);
-            TextView textView = this.val$exSub;
-            if (hashSet.isEmpty()) {
-                str = "未选择应用";
-            } else {
-                str = hashSet.size() + " 个应用，前台时不提醒";
-            }
-            textView.setText(str);
-            final LinearLayout.LayoutParams layoutParams = (LinearLayout.LayoutParams) view.getLayoutParams();
-            final int i = layoutParams.width;
-            final int i2 = layoutParams.rightMargin;
-            view.animate().scaleX(0.35f).scaleY(0.35f).alpha(0.0f).setDuration(MainActivity.D_FAST).setInterpolator(MainActivity.STANDARD).withEndAction(new Runnable() { // from class: com.eyecare.app.MainActivity.280.1
-                @Override // java.lang.Runnable
-                public void run() {
-                    ValueAnimator valueAnimatorOfFloat = ValueAnimator.ofFloat(0.0f, 1.0f);
-                    valueAnimatorOfFloat.setDuration(MainActivity.D_BASE);
-                    valueAnimatorOfFloat.setInterpolator(MainActivity.STANDARD);
-                    valueAnimatorOfFloat.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() { // from class: com.eyecare.app.MainActivity.280.1.1
-                        @Override // android.animation.ValueAnimator.AnimatorUpdateListener
-                        public void onAnimationUpdate(ValueAnimator valueAnimator) {
-                            float fFloatValue = 1.0f - ((Float) valueAnimator.getAnimatedValue()).floatValue();
-                            layoutParams.width = Math.round(i * fFloatValue);
-                            layoutParams.rightMargin = Math.round(i2 * fFloatValue);
-                            view.requestLayout();
-                        }
-                    });
-                    valueAnimatorOfFloat.addListener(new AnimatorListenerAdapter() { // from class: com.eyecare.app.MainActivity.280.1.2
-                        @Override // android.animation.AnimatorListenerAdapter, android.animation.Animator.AnimatorListener
-                        public void onAnimationEnd(Animator animator) {
-                            AnonymousClass280.this.val$strip.removeView(view);
-                            if (AnonymousClass280.this.val$strip.getChildCount() == 0) {
-                                AnonymousClass280.this.val$hs.setVisibility(8);
-                            }
-                        }
-                    });
-                    valueAnimatorOfFloat.start();
-                }
-            }).start();
-            return true;
-        }
     }
 
     /** 免打扰页统一的「›」 */
@@ -13205,6 +13163,7 @@ public class MainActivity extends Activity {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, dp(8), 0, dp(8));
+        row.setMinimumHeight(dp(44));
         TextView l = tv(label, FS_LABEL, BODY, false);
         row.addView(l, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
