@@ -290,17 +290,14 @@ public class OverlayCard {
         frame.addView(card, cardLp);
 
         // ---- header: 纯图片（不叠任何文字、不压遮罩），信息全部放正文侧
-        GradientDrawable fallback = new GradientDrawable(
-                GradientDrawable.Orientation.TL_BR, new int[]{0xFF3F8F6B, 0xFF2B6B50});
         header = new FrameLayout(ctx);
         headLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, headH);
         card.addView(header, headLp);
 
         headerImage = new ImageView(ctx);
-        // 有背景图时底色用卡片色：万一「适应/居中」在列里留了缝，也是卡片底色，不露绿块；
-        // 没有背景图时才用绿色渐变当封面。
-        if (bgPick == null) headerImage.setBackground(fallback);
-        else headerImage.setBackgroundColor(surface);
+        // 有背景图时底色用卡片色：万一「适应/居中」在列里留了缝，也是卡片底色；
+        // 没有背景图时用整页模式默认背景的同款配色（浅 #FDFBFF / 深 #121218）当封面。
+        headerImage.setBackgroundColor(bgPick == null ? (dark ? 0xFF121218 : 0xFFFDFBFF) : surface);
         header.addView(headerImage, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         applyFit();
