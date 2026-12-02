@@ -985,7 +985,7 @@ public class MainActivity extends Activity {
         long now = System.currentTimeMillis();
         if (!c.quietOn) return "未开启";
         if (Config.inQuiet(c, now)) {
-            return "免打扰中 · " + Util.hm(Config.quietEndAt(c, now)) + " 结束";
+            return "免打扰中，" + Util.hm(Config.quietEndAt(c, now)) + " 结束";
         }
         long start = Config.quietNextStart(c, now);
         if (start <= 0L) return "适用日期为空";
@@ -1336,7 +1336,7 @@ public class MainActivity extends Activity {
         if (cc.whitelist != null) set.addAll(cc.whitelist);
         set.remove(pkg);
         put("whitelist", set);
-        sub.setText(set.isEmpty() ? "未选择应用" : (set.size() + " 个应用 · 前台时不提醒"));
+        sub.setText(set.isEmpty() ? "未选择应用" : (set.size() + " 个应用，前台时不提醒"));
         final LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) cell.getLayoutParams();
         final int w0 = lp.width;
         final int m0 = lp.rightMargin;
@@ -2403,7 +2403,7 @@ public class MainActivity extends Activity {
         titleRow.addView(removeBtn);
         root.addView(titleRow);
 
-        root.addView(tv("仅全屏提醒页生效 · 卡片模式只用作头图", FS_CAPTION, BODY, false));
+        root.addView(tv("仅全屏提醒页生效；卡片模式仅用作头图", FS_CAPTION, BODY, false));
         final TextView seqTv = tv("", FS_CAPTION, ACCENT, false);
         seqTv.setPadding(0, dp(4), 0, 0);
         root.addView(seqTv);
@@ -4805,99 +4805,202 @@ public class MainActivity extends Activity {
      * 排版页新手教程：只讲手能做出来的动作，不堆术语。
      * 用 overlay 页而不是 Dialog —— 和编辑器同一个视图树，转屏/切深色不会丢。
      */
+    /**
+     * 首次进入排版编辑器时的引导：不再整页铺说明书，而是在真实控件上开洞说三句话。
+     * 1) 画布：点字选中、拖动、两指缩放；
+     * 2) 底部段落芯片：切换要调的那一段；
+     * 3) 右上角「✓ 完成」：保存入口。
+     */
     private void showEditorTutorial() {
         getSharedPreferences("eyecare", MODE_PRIVATE)
                 .edit().putBoolean("edTutorV1", true).apply();
+        View decor = getWindow().getDecorView();
+        View doneV = findTextByValue(decor, "✓ 完成");
+        View chipsV = findTextByValue(decor, "数字");
+        if (doneV == null || chipsV == null) return;
+        final CoachMark coach = new CoachMark(doneV, chipsV);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        ((ViewGroup) decor).addView(coach, lp);
+        coach.startWatch();
+        coach.post(new Runnable() {
+            @Override public void run() { coach.showStep(0); }
+        });
+    }
 
-        final FrameLayout fh = new FrameLayout(this);
-        fh.setBackgroundColor(0xA6000000);
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(20), dp(16), dp(20), dp(14));
-        GradientDrawable cbg = new GradientDrawable();
-        cbg.setCornerRadius(dp(R_DIALOG));
-        cbg.setColor(CARD);
-        cbg.setStroke(dp(1), dark ? 0x1FFFFFFF : 0x14000000);
-        card.setBackground(cbg);
+    /** 在视图树里按文字找控件（用于把引导气口对准真实按钮） */
+    private View findTextByValue(View root, String text) {
+        if (root instanceof TextView) {
+            CharSequence cs = ((TextView) root).getText();
+            if (cs != null && text.contentEquals(cs)) return root;
+        }
+        if (root instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) root;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                View r = findTextByValue(g.getChildAt(i), text);
+                if (r != null) return r;
+            }
+        }
+        return null;
+    }
 
-        card.addView(tv("排版怎么用", FS_S165, TITLE, true));
-        TextView sub = tv("照着做一遍就会了 · 以后想重看：点左上角 ↺", FS_DIAG, BODY, false);
-        sub.setAlpha(0.7f);
-        sub.setPadding(0, dp(4), 0, dp(12));
-        card.addView(sub);
+    /** 三步式 coach mark：暗化全屏 + 在目标控件上开一个圆角洞 + 一句说明 */
+    private final class CoachMark extends FrameLayout implements View.OnClickListener {
+        private final View doneV;
+        private final View chipsV;
+        private final View dim;
+        private final TextView bubble;
+        private int step;
+        private int holeL, holeT, holeR, holeB;
 
-        // 写法照系统说明书：一步一句、动词开头、只讲「做什么 → 会怎样」，
-        // 不出现「元素 / 属性 / 子条」这类术语。
-        String[][] tips = {
-                {"① 选中", "在画面上点一下要调的字。字外面出现白色方框，就是选中了它。"},
-                {"② 移动", "按住这个方框里的字，直接拖到你想放的位置。"},
-                {"③ 放大缩小", "两根手指在画面上一张一合，字就跟着变大变小。"},
-                {"④ 转角度", "两根手指转一下，字就跟着转；转到水平或垂直会自己停正。"},
-                {"⑤ 换一段", "点底部那个写着「数字 / 标题 / 文案」的格子，换另一段来调。"},
-                {"⑥ 改文字", "长按刚才那个格子，就能改标题和正文的字。"},
-                {"⑦ 看效果", "点画面空白处，工具栏会收起来，看到的就是提醒时真实的样子。"},
-                {"⑧ 存或退", "右上角「✓ 完成」保存。左上角「✕」不保存，会先问你一次。"}
-        };
-        for (String[] t : tips) {
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setPadding(0, dp(4), 0, dp(4));
-            TextView k = tv(t[0], FS_BODY_S, ACCENT, true);
-            k.setMinWidth(dp(72));
-            k.setMaxLines(2);
-            row.addView(k);
-            TextView v = tv(t[1], FS_BODY_S, TITLE, false);
-            v.setAlpha(0.92f);
-            v.setLineSpacing(dp(2), 1f);
-            row.addView(v, new LinearLayout.LayoutParams(0,
-                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            card.addView(row);
+        CoachMark(View doneV, View chipsV) {
+            super(MainActivity.this);
+            this.doneV = doneV;
+            this.chipsV = chipsV;
+            setWillNotDraw(false);
+            setClickable(true);
+            dim = new View(MainActivity.this) {
+                @Override protected void onDraw(android.graphics.Canvas c) {
+                    paintDim(c);
+                }
+            };
+            dim.setWillNotDraw(false);
+            addView(dim, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            bubble = new TextView(MainActivity.this);
+            bubble.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f);
+            bubble.setTextColor(0xFFFFFFFF);
+            bubble.setLineSpacing(dp(4), 1f);
+            bubble.setPadding(dp(14), dp(11), dp(14), dp(11));
+            GradientDrawable b = new GradientDrawable();
+            b.setColor(0xF01E1F22);
+            b.setCornerRadius(dp(12));
+            bubble.setBackground(b);
+            addView(bubble, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            setOnClickListener(this);
+            bubble.setOnClickListener(this);
         }
 
-        TextView tipLong = tv("小技巧：长按底部的「大小 / 透明 / 颜色 / 字体」，各自回到默认；"
-                + "长按左上角 ↺ 只把当前这段文字打回默认样式。", FS_DIAG, BODY, false);
-        tipLong.setAlpha(0.72f);
-        tipLong.setLineSpacing(dp(2), 1f);
-        tipLong.setPadding(0, dp(10), 0, 0);
-        card.addView(tipLong);
-
-        TextView go = tv("开始排版", FS_TITLE, ACCENT_ON, true);
-        go.setGravity(Gravity.CENTER);
-        go.setBackground(ripple(ACCENT, R_MINI));
-        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
-        glp.topMargin = dp(12);
-        go.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { overlayCloseTop(); }
-        });
-        card.addView(go, glp);
-
-        // 内容变多了：给卡片一个高度上限，超出就在卡片内部滚动，按钮永远露在最下面
-        android.widget.ScrollView tsv = new android.widget.ScrollView(this);
-        tsv.setVerticalScrollBarEnabled(false);
-        tsv.addView(card);
-        final int cardH = Math.min(Math.round(Ui.hPx(this) * 0.82f), dp(660));
-        fh.addView(tsv, new FrameLayout.LayoutParams(Ui.dialogW(this, 0.92f, 440),
-                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
-        tsv.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { }
-        });
-        // 量完真实高度再决定要不要限高：内容短就保持贴合，内容长才滚动
-        tsv.post(new Runnable() {
+        private final Runnable watch = new Runnable() {
             @Override public void run() {
-                int h = card.getHeight();
-                if (h > cardH) {
-                    android.view.ViewGroup.LayoutParams lp = tsv.getLayoutParams();
-                    lp.height = cardH;
-                    tsv.setLayoutParams(lp);
-                }
+                if (getParent() == null) return;
+                if (!doneV.isAttachedToWindow()) { dismiss(); return; }
+                postDelayed(this, 600);
             }
-        });
-        fh.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { overlayCloseTop(); }
-        });
-        overlayShowPage(fh, false, null, "tutor");
+        };
+
+        void startWatch() {
+            removeCallbacks(watch);
+            postDelayed(watch, 600);
+        }
+
+        private void dismiss() {
+            removeCallbacks(watch);
+            ViewGroup p = (ViewGroup) getParent();
+            if (p != null) p.removeView(this);
+        }
+
+        void showStep(int s) {
+            if (getParent() == null) return;
+            step = s;
+            bubble.setText(s == 0
+                    ? "点画面里的字就能选中；按住拖动位置，两指缩放大小。\n\n轻点继续"
+                    : s == 1
+                    ? "在底栏切换要调的那段：数字、标题或文案。\n\n轻点继续"
+                    : "改完点「✓ 完成」保存；左上角「✕」不保存。\n\n轻点开始");
+            post(new Runnable() {
+                @Override public void run() { layoutStep(); }
+            });
+        }
+
+        private void layoutStep() {
+            if (getParent() == null) return;
+            if (getWidth() <= 0) {
+                postDelayed(new Runnable() {
+                    @Override public void run() { layoutStep(); }
+                }, 80);
+                return;
+            }
+            int[] d = new int[2];
+            int[] c = new int[2];
+            doneV.getLocationInWindow(d);
+            chipsV.getLocationInWindow(c);
+            int w = getWidth();
+            if (step == 0) {
+                holeL = dp(10);
+                holeT = d[1] + doneV.getHeight() + dp(16);
+                holeR = w - dp(10);
+                holeB = c[1] - dp(14);
+            } else if (step == 1) {
+                holeL = Math.max(dp(8), c[0] - dp(12));
+                holeT = c[1] - dp(10);
+                holeR = Math.min(w - dp(8), c[0] + chipsV.getWidth() + dp(176));
+                holeB = c[1] + chipsV.getHeight() + dp(10);
+            } else {
+                holeL = Math.max(dp(8), d[0] - dp(8));
+                holeT = d[1] - dp(8);
+                holeR = Math.min(w - dp(8), d[0] + doneV.getWidth() + dp(8));
+                holeB = d[1] + doneV.getHeight() + dp(8);
+            }
+            if (holeB <= holeT + dp(8)) holeB = holeT + dp(8);
+            dim.invalidate();
+            placeBubble();
+        }
+
+        private void placeBubble() {
+            int w = getWidth();
+            int h = getHeight();
+            int maxW = Math.max(dp(120), w - dp(32));
+            bubble.measure(android.view.View.MeasureSpec.makeMeasureSpec(maxW,
+                            android.view.View.MeasureSpec.AT_MOST),
+                    android.view.View.MeasureSpec.UNSPECIFIED);
+            int bw = bubble.getMeasuredWidth();
+            int bh = bubble.getMeasuredHeight();
+            int x = Math.max(dp(16), Math.min(w - bw - dp(16), (holeL + holeR - bw) / 2));
+            int y;
+            if (step == 0) {
+                y = Math.max(holeT + dp(12), holeB - bh - dp(12));
+            } else {
+                int below = holeB + dp(12);
+                int above = holeT - bh - dp(12);
+                y = below + bh <= h - dp(20) ? below : Math.max(dp(20), above);
+            }
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) bubble.getLayoutParams();
+            lp.gravity = Gravity.TOP | Gravity.LEFT;
+            lp.leftMargin = x;
+            lp.topMargin = y;
+            bubble.setLayoutParams(lp);
+        }
+
+        private void paintDim(android.graphics.Canvas c) {
+            int w = getWidth();
+            int h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            if (holeR <= holeL || holeB <= holeT) return;   // 还没定位好：先不遮屏，避免黑一帧
+            android.graphics.Paint p = new android.graphics.Paint();
+            p.setColor(0xB3000000);
+            c.drawRect(0, 0, w, holeT, p);
+            c.drawRect(0, holeB, w, h, p);
+            c.drawRect(0, holeT, holeL, holeB, p);
+            c.drawRect(holeR, holeT, w, holeB, p);
+            android.graphics.Paint st = new android.graphics.Paint(
+                    android.graphics.Paint.ANTI_ALIAS_FLAG);
+            st.setStyle(android.graphics.Paint.Style.STROKE);
+            st.setStrokeWidth(dp(1.5f));
+            st.setColor(0xCCFFFFFF);
+            c.drawRoundRect(holeL, holeT, holeR, holeB, dp(14), dp(14), st);
+        }
+
+        @Override public void onClick(View v) {
+            if (step < 2) {
+                showStep(step + 1);
+            } else {
+                dismiss();
+            }
+        }
     }
+
 
     /**
      * 工具条避让：在「当前元素上方 / 下方 / 底部」之间挑一个真正放得下的位置。
@@ -5175,7 +5278,7 @@ public class MainActivity extends Activity {
             edSelChip.setTextColor(0xFFFFFFFF);
         }
         if (edFontNow != null) {
-            edFontNow.setText("字体 · " + fontName(Config.fontOf(c, edSel)) + "  ›");
+            edFontNow.setText("字体：" + fontName(Config.fontOf(c, edSel)) + "  ›");
         }
         if (edColorRefresh != null) edColorRefresh.run();
         if (edSubSync != null) edSubSync.run();
@@ -6024,7 +6127,7 @@ public class MainActivity extends Activity {
             for (final java.io.File f : files) {
                 if (!f.getName().endsWith(".ttf") && !f.getName().endsWith(".otf")) continue;
                 if (!anyFile) {
-                    list.addView(fontSection("已下载 · 长按可删除"));
+                    list.addView(fontSection("已下载，长按可删除"));
                     anyFile = true;
                 }
                 View frow = fontRow(kind, "file:" + f.getName(),
@@ -6440,7 +6543,7 @@ public class MainActivity extends Activity {
         }
         for (int k = 0; k < 3; k++) edPutKind(k, "Font", id);
         if (edLook != null) edLook.run();
-        if (edFontNow != null) edFontNow.setText("字体 · " + fontName(id) + "  ›");
+        if (edFontNow != null) edFontNow.setText("字体：" + fontName(id) + "  ›");
         if (fontPageRefresh != null) fontPageRefresh.run();
         Toast.makeText(this, allImages
                         ? ("已应用到全部 " + n + " 张图片的数字 / 标题 / 文案")
@@ -6452,7 +6555,7 @@ public class MainActivity extends Activity {
     private void applyFont(int kind, String id) {
         edPutKind(kind, "Font", id);
         if (edLook != null) edLook.run();
-        if (edFontNow != null) edFontNow.setText("字体 · " + fontName(id) + "  ›");
+        if (edFontNow != null) edFontNow.setText("字体：" + fontName(id) + "  ›");
         // 字体页原地刷新选中态；不要用「关掉重开」那一套，
         // 那会连带关掉下面的排版页，排版页收尾时回滚把刚存的字体又抹掉。
         if (fontPageRefresh != null) fontPageRefresh.run();
@@ -6683,7 +6786,7 @@ public class MainActivity extends Activity {
         try {
             if (edFontNow != null) {
                 int k = edSel;
-                edFontNow.setText("字体 · " + fontName(Config.fontOf(edCfg(), k)) + "  ›");
+                edFontNow.setText("字体：" + fontName(Config.fontOf(edCfg(), k)) + "  ›");
             }
         } catch (Throwable ignored) { }
         if (fontPageRefresh != null) fontPageRefresh.run();
@@ -6734,7 +6837,7 @@ public class MainActivity extends Activity {
                             Layout.put(MainActivity.this, target, Layout.propOf(kind, "Font"),
                                     "file:" + fileName);
                             if (edFontNow != null && edSel == kind) {
-                                edFontNow.setText("字体 · " + fontName("file:" + fileName) + "  ›");
+                                edFontNow.setText("字体：" + fontName("file:" + fileName) + "  ›");
                             }
                             if (edLook != null) edLook.run();
                             if (fontPageRefresh != null) fontPageRefresh.run();
@@ -7802,7 +7905,7 @@ public class MainActivity extends Activity {
             } else {
                 num = String.format(java.util.Locale.US, "%02d:%02d", total / 60L, total % 60L);
             }
-            next = "免打扰中 · " + Util.hm(qe) + " 结束";
+            next = "免打扰中，" + Util.hm(qe) + " 结束";
         } else if (c.nextAt <= 0) {
             mode = 2;
             num = "正在排期…";
@@ -7963,24 +8066,24 @@ public class MainActivity extends Activity {
         } else if (cap.level == MediaCapability.Level.FULL) {
             title = "媒体暂停：可用";
             titleColor = okColor;
-            sub = "Shizuku 已授权 · 音频与包名读取正常"
-                    + (cap.playing > 0 ? " · 当前 " + cap.playing + " 个会话可暂停" : "");
+            sub = "Shizuku 已授权，音频与包名读取正常"
+                    + (cap.playing > 0 ? "；当前 " + cap.playing + " 个会话可暂停" : "");
         } else if (cap.level == MediaCapability.Level.PARTIAL) {
             title = "媒体暂停：可用（通知控制）";
             titleColor = okColor;
             if (!cfg.pauseMedia) {
-                sub = "通知监听已连接 · 打开上方主开关后生效 · 通知栏媒体可暂停";
+                sub = "通知监听已连接，打开上方主开关后生效；通知栏媒体可暂停";
             } else {
-                sub = "通知监听已连接 · 通知栏媒体会暂停；前台视频应用会尽力兜底"
+                sub = "通知监听已连接，通知栏媒体会暂停；前台视频应用会尽力兜底"
                         + (cap.playing > 0
-                        ? " · 当前 " + cap.playing + " 个会话正在播放"
+                        ? "；当前 " + cap.playing + " 个会话正在播放"
                         : "");
             }
         } else {
             boolean lost = cfg.pauseMedia;
-            title = lost ? "已开启 · 当前不可用" : "暂不可用：需要 Shizuku 或通知使用权";
+            title = lost ? "已开启，当前不可用" : "暂不可用：需要 Shizuku 或通知使用权";
             titleColor = badColor;
-            sub = lost ? ("媒体暂停不可用 · " + cap.reason) : cap.reason;
+            sub = lost ? ("媒体暂停不可用：" + cap.reason) : cap.reason;
         }
         // 折叠行已经显示了状态，这里只铺详情，避免同一个「可用」出现两次。
         // 诊断是低频信息：字号比设置副文再降一级，左侧缩进，颜色也退后。
@@ -8089,10 +8192,10 @@ public class MainActivity extends Activity {
         String status;
         if (shizukuVerifying) status = "正在校验官方签名…";
         else if (granted) status = "已启用";
-        else if (installed && running) status = "已安装 · 未启用";
-        else if (installed) status = "已安装 · 未启动";
+        else if (installed && running) status = "已安装，未启用";
+        else if (installed) status = "已安装，未启动";
         else if (downloading) status = "正在下载…";
-        else if (ready) status = "已下载 · 待安装";
+        else if (ready) status = "已下载，待安装";
         else status = "未启用";
 
         final Dialog d = new Dialog(this);
@@ -8806,28 +8909,47 @@ public class MainActivity extends Activity {
             mText.addView(mTitle);
             mediaRow.addView(mText);
             if (cfg.pauseMedia) {
-                String capLabel;
-                int capColor;
-                if (mediaCapChecking || mediaCap == null) {
-                    capLabel = "检测中…";
-                    capColor = BODY;
-                } else if (mediaCap.level == MediaCapability.Level.NONE) {
-                    capLabel = "不可用";
-                    capColor = Color.parseColor("#C0504D");
-                } else {
-                    capLabel = "可用";
-                    capColor = Color.parseColor(dark ? "#8FD3A0" : "#2F7A46");
+                final boolean capCheck = mediaCapChecking || mediaCap == null;
+                final boolean capOff = mediaCap != null
+                        && mediaCap.level == MediaCapability.Level.NONE;
+                final boolean capPart = mediaCap != null
+                        && mediaCap.level == MediaCapability.Level.PARTIAL;
+                String capLabel = capCheck ? "检测中"
+                        : capOff ? "需授权 ›"
+                        : capPart ? "可用（通知）" : "可用";
+                int dotColor = capCheck ? BODY
+                        : capOff ? Color.parseColor(dark ? "#F2C66D" : "#8A5A00")
+                        : Color.parseColor(dark ? "#8FD3A0" : "#2F7A46");
+                LinearLayout capBox = new LinearLayout(this);
+                capBox.setOrientation(LinearLayout.HORIZONTAL);
+                capBox.setGravity(Gravity.CENTER_VERTICAL);
+                if (!capCheck) {
+                    View dot = new View(this);
+                    GradientDrawable dg = new GradientDrawable();
+                    dg.setShape(GradientDrawable.OVAL);
+                    dg.setColor(dotColor);
+                    dot.setBackground(dg);
+                    LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(6), dp(6));
+                    dlp.rightMargin = dp(5);
+                    capBox.addView(dot, dlp);
                 }
-                TextView capChip = tv(capLabel, FS_MICRO, capColor, true);
-                capChip.setPadding(dp(8), dp(6), dp(8), dp(6));
-                capChip.setBackground(ripple(CHIP, R_SMALL));
-                capChip.setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        showMediaDetail = !showMediaDetail;
-                        render();
-                    }
-                });
-                mediaRow.addView(capChip);
+                TextView capTv = tv(capLabel, FS_MICRO, capOff ? dotColor : BODY, false);
+                capBox.addView(capTv);
+                if (capOff) {
+                    capBox.setBackground(ripple(0x00000000, R_SMALL));
+                    capBox.setPadding(dp(4), dp(3), dp(6), dp(3));
+                    capBox.setOnClickListener(new View.OnClickListener() {
+                        @Override public void onClick(View v) {
+                            showMediaDetail = !showMediaDetail;
+                            render();
+                        }
+                    });
+                }
+                LinearLayout.LayoutParams cblp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                cblp.leftMargin = dp(6);
+                cblp.rightMargin = dp(6);
+                mediaRow.addView(capBox, cblp);
             }
             EyeSwitch mainSw = sw("休息时暂停媒体播放", cfg.pauseMedia, new android.widget.CompoundButton.OnCheckedChangeListener() {
                 @Override public void onCheckedChanged(android.widget.CompoundButton b, boolean v) {
@@ -8948,7 +9070,7 @@ public class MainActivity extends Activity {
             change.setOrientation(LinearLayout.HORIZONTAL);
             change.setGravity(Gravity.CENTER);
             change.setBackground(ripple(CHIP, R_CHIP));
-            change.addView(tv(bgList.isEmpty() ? "添加背景图" : "背景图 · " + bgList.size() + " 张",
+            change.addView(tv(bgList.isEmpty() ? "添加背景图" : "背景图 " + bgList.size() + " 张",
                     FS_BODY_S, ACCENT, false));
             ImageView changeChev = icon(R.drawable.ic_chevron_down, ACCENT, 14);
             changeChev.setRotation(-90f);
@@ -9391,7 +9513,7 @@ public class MainActivity extends Activity {
         head.addView(editBtn);
         card.addView(head);
 
-        final TextView hint = tv("点图片切换 · 长按拖动排序", 12f, BODY, false);
+        final TextView hint = tv("点图片切换；长按拖动排序", 12f, BODY, false);
         card.addView(hint);
 
         final ScrollView sc = new ScrollView(this);
@@ -9449,7 +9571,7 @@ public class MainActivity extends Activity {
             editBtn.setText(selecting[0] ? "完成" : "编辑");
             editBtn.setVisibility(selecting[0] || !files.isEmpty() ? View.VISIBLE : View.GONE);
             title.setText(selecting[0] ? "已选 " + picked.size() + " 张" : "提醒页背景");
-            hint.setText(selecting[0] ? "点图片勾选，可批量删除" : "点图片切换 · 长按拖动排序");
+            hint.setText(selecting[0] ? "点图片勾选，可批量删除" : "点图片切换；长按拖动排序");
 
             LinearLayout grid = new LinearLayout(this);
             grid.setOrientation(LinearLayout.VERTICAL);
@@ -9818,7 +9940,7 @@ public class MainActivity extends Activity {
                                 rawCount[0] = realCount;
                                 stats.setVisibility(realCount == 0 ? View.GONE : View.VISIBLE);
                                 stats.setText("共 " + realCount + " 次"
-                                        + (todaySec > 0 ? " · 今天休息 " + Util.durBrief(todaySec) : ""));
+                                        + (todaySec > 0 ? "，今天休息 " + Util.durBrief(todaySec) : ""));
                                 long spent = SystemClock.uptimeMillis() - started;
                                 if (spent < 120) {
                                     refs[0].run();
@@ -11535,7 +11657,7 @@ public class MainActivity extends Activity {
         sb.append(iArr[0]);
         sb.append(" 次");
         if (iArr[1] > 0) {
-            str2 = " · 休息 " + Util.durBrief(iArr[1]);
+            str2 = "，休息 " + Util.durBrief(iArr[1]);
         }
         sb.append(str2);
         return sb.toString();
@@ -11589,7 +11711,7 @@ public class MainActivity extends Activity {
         if (histItem.count > 1) {
             strTailText = "熄屏跳过 ×" + histItem.count;
         } else if (histRow.pkg != null && histRow.pkg.length() > 0) {
-            strTailText = Util.appLabel(this, histRow.pkg) + " · " + strTailText;
+            strTailText = Util.appLabel(this, histRow.pkg) + "，" + strTailText;
         }
         TextView textViewTv2 = tv(strTailText, 14.0f, this.TITLE, false);
         LinearLayout.LayoutParams layoutParams = new LinearLayout.LayoutParams(0, -2, 1.0f);
@@ -12925,7 +13047,7 @@ public class MainActivity extends Activity {
                 if (configLoad2.whitelist == null || configLoad2.whitelist.isEmpty()) {
                     str2 = "未选择应用";
                 } else {
-                    str2 = configLoad2.whitelist.size() + " 个应用 · 前台时不提醒";
+                    str2 = configLoad2.whitelist.size() + " 个应用，前台时不提醒";
                 }
                 textView8.setText(str2);
                 TextView textView9 = textView5;
@@ -12975,7 +13097,7 @@ public class MainActivity extends Activity {
             if (hashSet.isEmpty()) {
                 str = "未选择应用";
             } else {
-                str = hashSet.size() + " 个应用 · 前台时不提醒";
+                str = hashSet.size() + " 个应用，前台时不提醒";
             }
             textView.setText(str);
             final LinearLayout.LayoutParams layoutParams = (LinearLayout.LayoutParams) view.getLayoutParams();
