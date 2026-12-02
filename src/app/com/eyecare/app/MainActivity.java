@@ -8970,10 +8970,26 @@ public class MainActivity extends Activity {
         col.addView(cAdv);    // 权限 / 后台运行
 
         // 所有改动都即时落盘（各控件自己保存），因此不再需要「已保存」按钮
-        // 重建视图后把滚动位置放回去，避免点一下开关就跳回顶部
+        // 重建视图后在布局阶段就把滚动位置放回去（早于绘制），避免点一下开关屏幕先跳到顶部闪一下
         if (sv != null) {
-            sv.post(new Runnable() {
+            final boolean[] done = {false};
+            final View.OnLayoutChangeListener[] holder = new View.OnLayoutChangeListener[1];
+            holder[0] = new View.OnLayoutChangeListener() {
+                @Override public void onLayoutChange(View v, int left, int top, int right, int bottom,
+                                                     int oldLeft, int oldTop, int oldRight, int oldBottom) {
+                    if (done[0]) return;
+                    done[0] = true;
+                    col.removeOnLayoutChangeListener(holder[0]);
+                    int max = Math.max(0, col.getHeight() - sv.getHeight());
+                    sv.scrollTo(0, Math.min(keepY, max));
+                }
+            };
+            col.addOnLayoutChangeListener(holder[0]);
+            col.post(new Runnable() {
                 @Override public void run() {
+                    if (done[0]) return;
+                    done[0] = true;
+                    col.removeOnLayoutChangeListener(holder[0]);
                     int max = Math.max(0, col.getHeight() - sv.getHeight());
                     sv.scrollTo(0, Math.min(keepY, max));
                 }
@@ -10756,7 +10772,8 @@ public class MainActivity extends Activity {
         private final Config cfg;
         private final List<String> names = new ArrayList<String>();
         private final FrameLayout stage;
-        private final HorizontalScrollView hsv;
+        private final CarouselScroll hsv;
+        private boolean positioned;
         private final LinearLayout row;
         private final List<FrameLayout> pages = new ArrayList<FrameLayout>();
         private final int gap = dp(8);
@@ -10789,7 +10806,7 @@ public class MainActivity extends Activity {
             sbg.setColor(SOFT);
             stage.setBackground(sbg);
 
-            hsv = new HorizontalScrollView(MainActivity.this);
+            hsv = new CarouselScroll(MainActivity.this);
             hsv.setHorizontalScrollBarEnabled(false);
             hsv.setVerticalScrollBarEnabled(false);
             hsv.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -10836,31 +10853,44 @@ public class MainActivity extends Activity {
             });
         }
 
+        /** 首帧定位：测量前补左右留白，布局时直接滚到当前页，避免先显示占位块或第 0 页。 */
+        private final class CarouselScroll extends HorizontalScrollView {
+            private boolean paddingReady;
+
+            CarouselScroll(android.content.Context c) {
+                super(c);
+            }
+
+            @Override protected void onMeasure(int wSpec, int hSpec) {
+                if (!paddingReady) {
+                    int w = MeasureSpec.getSize(wSpec);
+                    if (w > 0) {
+                        paddingReady = true;
+                        row.setPadding(w / 2, 0, w / 2, 0);
+                    }
+                }
+                super.onMeasure(wSpec, hSpec);
+            }
+
+            @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+                super.onLayout(changed, l, t, r, b);
+                if (!positioned && getWidth() > 0) {
+                    positioned = true;
+                    scrollTo(targetX(applied), 0);
+                    updateVisuals();
+                }
+            }
+        }
+
         FrameLayout build() {
             ensureWindow(applied);
-            hsv.setAlpha(0f);
             hsv.post(new Runnable() {
                 @Override public void run() {
-                    if (hsv.getWidth() <= 0) {
-                        hsv.post(this);
-                        return;
+                    if (!positioned && hsv.getWidth() > 0) {
+                        positioned = true;
+                        hsv.scrollTo(targetX(applied), 0);
+                        updateVisuals();
                     }
-                    int half = hsv.getWidth() / 2;
-                    row.setPadding(half, 0, half, 0);
-                    row.post(new Runnable() {
-                        @Override public void run() {
-                            ensureWindow(applied);
-                            hsv.scrollTo(targetX(applied), 0);
-                            updateVisuals();
-                            hsv.setAlpha(1f);
-                            hsv.post(new Runnable() {
-                                @Override public void run() {
-                                    if (nearest() != applied) hsv.scrollTo(targetX(applied), 0);
-                                    updateVisuals();
-                                }
-                            });
-                        }
-                    });
                 }
             });
             return stage;
@@ -10954,8 +10984,11 @@ public class MainActivity extends Activity {
             View pv;
             if (i == 0) {
                 if (hasPhotos) {
-                    int[] psz = previewSize(cfg, new java.io.File(BgStore.dir(MainActivity.this), names.get(1)));
-                    pv = defaultBgPreview(cfg, psz[0], psz[1]);
+                    if ("card".equals(cfg.uiStyle)) {
+                        pv = defaultBgPreview(cfg, dp(205), dp(154));
+                    } else {
+                        pv = defaultBgPreview(cfg, Math.round(dp(154) * 76.0f / 169.0f), dp(154));
+                    }
                 } else {
                     pv = reminderPreview(cfg, "", "");
                 }
