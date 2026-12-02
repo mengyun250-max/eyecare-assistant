@@ -1269,7 +1269,13 @@ class History extends SQLiteOpenHelper {
             if (qe > 0L) {
                 if (start <= 0L) {
                     long span = quietSpanMs(cfg);
-                    if (span > 0L) Settings.put(c, "quietHistStart", qe - span, "quietHistEnd", qe);
+                    if (span > 0L) {
+                        // 历史记“实际生效”而不是配置窗口：到点开始用窗口起点；
+                        // 如果是时段中途才启用/才被服务看到，就从这一刻算起。
+                        long scheduled = qe - span;
+                        long effective = (now - scheduled > 60000L) ? now : scheduled;
+                        Settings.put(c, "quietHistStart", effective, "quietHistEnd", qe);
+                    }
                 }
                 return;
             }

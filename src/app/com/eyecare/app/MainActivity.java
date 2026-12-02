@@ -967,6 +967,9 @@ public class MainActivity extends Activity {
             ReminderService.start(this);
             Scheduler.schedule(this, next);
         }
+        try {
+            History.trackQuiet(this, Config.load(this, null), System.currentTimeMillis());
+        } catch (Throwable ignored) { }
         refreshStatus();
     }
 
@@ -9590,7 +9593,8 @@ public class MainActivity extends Activity {
                             long qNow = System.currentTimeMillis();
                             long qe = Config.quietEndAt(qc, qNow);
                             if (qe > 0L) {
-                                long qStart = qe - History.quietSpanMs(qc);
+                                long savedStart = Settings.prefs(MainActivity.this).getLong("quietHistStart", 0L);
+                                long qStart = savedStart > 0L ? savedStart : qe - History.quietSpanMs(qc);
                                 HistRow qr = new HistRow();
                                 qr.ts = qStart;
                                 qr.label = "免打扰";
