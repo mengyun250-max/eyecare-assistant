@@ -4818,7 +4818,10 @@ public class MainActivity extends Activity {
                 .edit().putBoolean("edTutorV1", true).apply();
         View decor = getWindow().getDecorView();
         View doneV = findTextByValue(decor, "✓ 完成");
-        View chipsV = findTextByValue(decor, "数字");
+        // 底栏首格会随选中项在「数字 / 标题 / 文案」之间切换，按文字找会在后两者时落空，
+        // 导致「再看一遍教程」像是没反应；优先用记住的那一格。
+        View chipsV = (edSelChip != null && edSelChip.isAttachedToWindow())
+                ? edSelChip : findTextByValue(decor, "数字");
         if (doneV == null || chipsV == null) return;
         final CoachMark coach = new CoachMark(doneV, chipsV);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
