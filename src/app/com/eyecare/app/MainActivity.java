@@ -12894,14 +12894,8 @@ public class MainActivity extends Activity {
         linearLayout2.addView(textViewTv2);
         linearLayout.addView(linearLayout2);
         Config configLoad = Config.load(this, null);
-        final TextView textViewTv3 = tv(quietStatusText(configLoad), 12.0f, this.ACCENT, false);
-        textViewTv3.setAlpha(0.92f);
-        textViewTv3.setPadding(0, dp(5.0f), 0, 0);
-        linearLayout.addView(textViewTv3);
-        TextView textViewTv4 = tv("免打扰时段", 11.0f, this.BODY, false);
-        textViewTv4.setAlpha(0.7f);
-        textViewTv4.setPadding(0, dp(FS_TINY), 0, dp(4.0f));
-        linearLayout.addView(textViewTv4);
+        final TextView textViewTv3 = tv(quietStatusText(configLoad), 12.0f, this.BODY, false);
+        textViewTv3.setAlpha(0.8f);
         LinearLayout linearLayout3 = new LinearLayout(this);
         linearLayout3.setOrientation(1);
         linearLayout3.setBackground(bg(this.SOFT, 16.0f));
@@ -12910,8 +12904,12 @@ public class MainActivity extends Activity {
         LinearLayout linearLayout4 = new LinearLayout(this);
         linearLayout4.setOrientation(0);
         linearLayout4.setGravity(16);
-        linearLayout4.setPadding(0, dp(2.0f), 0, dp(2.0f));
-        linearLayout4.addView(tv("开启", 14.0f, this.TITLE, true), new LinearLayout.LayoutParams(0, -2, 1.0f));
+        linearLayout4.setPadding(0, dp(8.0f), 0, dp(8.0f));
+        LinearLayout heroCol = new LinearLayout(this);
+        heroCol.setOrientation(1);
+        heroCol.addView(tv("免打扰", 15.0f, this.TITLE, true));
+        heroCol.addView(textViewTv3, new LinearLayout.LayoutParams(-2, -2));
+        linearLayout4.addView(heroCol, new LinearLayout.LayoutParams(0, -2, 1.0f));
         final EyeSwitch eyeSwitchSw = sw("免打扰时段开关", configLoad.quietOn, new CompoundButton.OnCheckedChangeListener() { // from class: com.eyecare.app.MainActivity.272
             @Override // android.widget.CompoundButton.OnCheckedChangeListener
             public void onCheckedChanged(CompoundButton compoundButton, boolean z) {
@@ -13016,26 +13014,21 @@ public class MainActivity extends Activity {
             }
         });
         linearLayout3.addView(linearLayout5);
-        TextView textViewTv9 = tv("这段时间不弹提醒，也不计入连续用眼", 11.0f, this.BODY, false);
-        textViewTv9.setAlpha(0.75f);
-        textViewTv9.setPadding(0, dp(FS_TINY), 0, 0);
-        linearLayout.addView(textViewTv9);
-        TextView textViewTv10 = tv("免打扰应用", 11.0f, this.BODY, false);
-        textViewTv10.setAlpha(0.7f);
-        textViewTv10.setPadding(0, dp(12.0f), 0, dp(4.0f));
-        linearLayout.addView(textViewTv10);
         LinearLayout linearLayout6 = new LinearLayout(this);
         linearLayout6.setOrientation(1);
         linearLayout6.setBackground(bg(this.SOFT, 16.0f));
-        linearLayout.addView(linearLayout6);
+        LinearLayout.LayoutParams appCardLp = new LinearLayout.LayoutParams(-1, -2);
+        appCardLp.topMargin = dp(12.0f);
+        linearLayout.addView(linearLayout6, appCardLp);
         LinearLayout linearLayout7 = new LinearLayout(this);
         linearLayout7.setOrientation(0);
         linearLayout7.setGravity(16);
         linearLayout7.setBackground(ripple(0, 0.0f));
         linearLayout7.setPadding(dp(14.0f), dp(FS_TINY), dp(14.0f), dp(FS_TINY));
-        final TextView textViewTv11 = tv("", 12.0f, this.TITLE, false);
+        final TextView textViewTv11 = tv("", 15.0f, this.TITLE, true);
         linearLayout7.addView(textViewTv11, new LinearLayout.LayoutParams(0, -2, 1.0f));
-        linearLayout7.addView(quietChevron());
+        final TextView appAction = tv("管理 ›", 13.0f, this.ACCENT, true);
+        linearLayout7.addView(appAction);
         linearLayout7.setOnClickListener(new View.OnClickListener() { // from class: com.eyecare.app.MainActivity.279
             @Override // android.view.View.OnClickListener
             public void onClick(View view) {
@@ -13111,13 +13104,9 @@ public class MainActivity extends Activity {
                 textView6.setText(MainActivity.hmOf(configLoad2.quietStart));
                 textView7.setText(MainActivity.hmOf(configLoad2.quietEnd));
                 textView5.setText(MainActivity.this.quietStatusText(configLoad2));
-                TextView textView8 = textViewTv11;
-                if (configLoad2.whitelist == null || configLoad2.whitelist.isEmpty()) {
-                    str2 = "未选择应用";
-                } else {
-                    str2 = configLoad2.whitelist.size() + " 个应用，前台时不提醒";
-                }
-                textView8.setText(str2);
+                boolean emptyApps = configLoad2.whitelist == null || configLoad2.whitelist.isEmpty();
+                textViewTv11.setText(emptyApps ? "还没有选择应用" : (configLoad2.whitelist.size() + " 个应用"));
+                appAction.setText(emptyApps ? "选择 ›" : "管理 ›");
                 TextView textView9 = textView5;
                 if (configLoad2.quietOn && Config.inQuiet(configLoad2, System.currentTimeMillis())) {
                     i = MainActivity.this.ACCENT;
