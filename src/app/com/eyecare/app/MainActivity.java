@@ -8613,8 +8613,9 @@ public class MainActivity extends Activity {
         // 所以「休息时」这张卡只在全屏提醒下出现，免得变成拨了没反应的死开关。
         boolean fullMode = !"notify".equals(cfg.mode);
         col.addView(c3);
+        LinearLayout cRest = null;
         if (fullMode) {
-            LinearLayout cRest = card();
+            cRest = card();
             cRest.addView(headerRow(R.drawable.ic_tune, "休息时", null));
 
             final boolean capNone = mediaCap != null
@@ -8708,8 +8709,6 @@ public class MainActivity extends Activity {
             TextView forceSub = tv("开启后双击不会关闭", FS_TINY, BODY, false);
             forceSub.setPadding(0, dp(3), 0, 0);
             fText.addView(forceSub);
-
-            col.addView(cRest);
         }
 
 
@@ -9116,6 +9115,7 @@ public class MainActivity extends Activity {
         col.addView(c1);     // 主卡：总开关 + 倒计时 + 权限提示
         col.addView(c2);     // 节奏
         col.addView(c3);     // 提醒方式
+        if (cRest != null) col.addView(cRest);   // 休息时
         if (fullMode) col.addView(c9);   // 提醒页（预览 + 样式 + 背景入口）
         col.addView(c5);      // 文案与提示
         col.addView(cDnd);    // 免打扰入口
