@@ -1074,9 +1074,47 @@ public class MainActivity extends Activity {
         return r;
     }
 
+    /** 入口行：标题 + 右侧状态（无副文、无 i 标记）。 */
+    private LinearLayout entryRowMeta(int iconRes, String title, CharSequence meta, int metaColor,
+                                      final Runnable action) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(0, dp(10), 0, dp(10));
+        r.setBackground(ripple(0x00000000, R_SMALL));
+        r.addView(icon(iconRes, BODY, 17));
+        LinearLayout text = new LinearLayout(this);
+        text.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tlp.leftMargin = dp(10);
+        text.setLayoutParams(tlp);
+        text.addView(tv(title, FS_CARD, TITLE, true));
+        r.addView(text);
+        if (meta != null) {
+            TextView m = tv(meta, FS_CAPTION, metaColor, false);
+            LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            mlp.leftMargin = dp(6);
+            m.setLayoutParams(mlp);
+            r.addView(m);
+        }
+        ImageView arrow = icon(R.drawable.ic_chevron_down, BODY, 16);
+        arrow.setRotation(-90f);
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        alp.leftMargin = dp(4);
+        arrow.setLayoutParams(alp);
+        r.addView(arrow);
+        r.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { action.run(); }
+        });
+        return r;
+    }
+
     /** 高级卡内的折叠行：标题 + 副文 + 上下箭头，点整行展开。 */
-    private LinearLayout advFoldRow(int iconRes, String title, String tip, boolean expanded,
-                                    float titleFp, final Runnable action) {
+    private LinearLayout advFoldRow(int iconRes, String title, CharSequence meta, int metaColor,
+                                    boolean expanded, float titleFp, final Runnable action) {
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.HORIZONTAL);
         r.setGravity(Gravity.CENTER_VERTICAL);
@@ -1084,15 +1122,21 @@ public class MainActivity extends Activity {
         r.setBackground(ripple(0x00000000, R_PILL));
         r.addView(icon(iconRes, BODY, 17));
         LinearLayout text = new LinearLayout(this);
-        text.setOrientation(LinearLayout.HORIZONTAL);
-        text.setGravity(Gravity.CENTER_VERTICAL);
+        text.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         tlp.leftMargin = dp(10);
         text.setLayoutParams(tlp);
         text.addView(tv(title, titleFp, TITLE, true));
-        text.addView(infoDot(tip));
         r.addView(text);
+        if (meta != null) {
+            TextView m = tv(meta, FS_CAPTION, metaColor, false);
+            LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            mlp.leftMargin = dp(6);
+            m.setLayoutParams(mlp);
+            r.addView(m);
+        }
         r.addView(icon(expanded ? R.drawable.ic_chevron_up : R.drawable.ic_chevron_down, BODY, 16));
         r.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { action.run(); }
@@ -8841,21 +8885,17 @@ public class MainActivity extends Activity {
 
 
         // 低频入口各自独立成行，避免把两件事挤在同一张卡里。
-        int wlTotal = cfg.whitelist.size();
         // 低频入口各自独立成卡：每张卡对应一个动作，入口更明确
-        String dndSub = wlTotal > 0 ? (wlTotal + " 个应用") : "选择应用";
-        dndSub += cfg.quietOn
-                ? ("，" + Config.daysLabel(cfg.quietDays) + " " + quietRangeText(cfg))
-                : "，未开启";
+        String dndMeta = cfg.quietOn ? quietRangeText(cfg) : "未开启";
         LinearLayout cDnd = card();
-        cDnd.addView(entryRow(R.drawable.ic_moon, "免打扰", dndSub, new Runnable() {
+        cDnd.addView(entryRowMeta(R.drawable.ic_moon, "免打扰", dndMeta, BODY, new Runnable() {
             @Override public void run() { openQuietPage(); }
         }));
 
         LinearLayout cUsage = card();
-        cUsage.addView(entryRow(R.drawable.ic_list, "用眼数据", new Runnable() {
+        cUsage.addView(entryRowMeta(R.drawable.ic_list, "用眼数据", null, BODY, new Runnable() {
                     @Override public void run() { openUsagePanel(); }
-                }, "提供屏幕使用时长、连续用眼时长与休息完成率统计。"));
+                }));
 
         // 提醒页：预览置顶，显示项合成一排多选；背景网格移到独立页。
         LinearLayout c9 = card();
@@ -9150,12 +9190,9 @@ public class MainActivity extends Activity {
         // 历史：只留入口行，完整记录与清理都在独立页。
         final List<HistRow> all = History.get(this).recent(0);
         int todaySum = History.get(this).sumToday();
-        String histSub = all.isEmpty()
-                ? "暂无记录"
-                : "共 " + all.size() + " 次"
-                    + (todaySum > 0 ? "，今天休息 " + Util.durBrief(todaySum) : "");
+        String histMeta = all.isEmpty() ? "暂无记录" : (all.size() + " 次");
         LinearLayout cHist = card();
-        cHist.addView(entryRow(R.drawable.ic_clock, "历史记录", histSub, new Runnable() {
+        cHist.addView(entryRowMeta(R.drawable.ic_clock, "历史记录", histMeta, BODY, new Runnable() {
             @Override public void run() { openHistoryPage(); }
         }));
 
@@ -9163,9 +9200,9 @@ public class MainActivity extends Activity {
         final PermState P = permNow;
         LinearLayout cAdv = card();
         LinearLayout permFold = advFoldRow(R.drawable.ic_shield, "权限设置",
-                P.miss > 0
-                        ? "还差 " + P.miss + " 项权限；未授权项可能影响提醒与后台运行。"
-                        : "管理通知、悬浮窗、无障碍与后台运行权限；当前均已授权。",
+                P.miss > 0 ? ("还差 " + P.miss + " 项") : "已全部授权",
+                P.miss > 0 ? Color.parseColor(dark ? "#F2C66D" : "#8A5A00")
+                        : Color.parseColor(dark ? "#8FD3A0" : "#2F7A46"),
                 showPerm, FS_CARD, new Runnable() {
                     @Override public void run() { showPerm = !showPerm; render(); }
                 });
