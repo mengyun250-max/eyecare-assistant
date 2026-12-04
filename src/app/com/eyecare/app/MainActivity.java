@@ -3170,9 +3170,11 @@ public class MainActivity extends Activity {
         if (edCropTopBar != null) {
             ViewGroup.LayoutParams cropTopLp = edCropTopBar.getLayoutParams();
             if (cropTopLp instanceof FrameLayout.LayoutParams) {
-                ((FrameLayout.LayoutParams) cropTopLp).topMargin = cropTopY;
+                ((FrameLayout.LayoutParams) cropTopLp).topMargin = 0;
                 edCropTopBar.setLayoutParams(cropTopLp);
             }
+            // 顶栏父容器可能忽略 topMargin（裁剪页根布局/重排），改用内边距把按钮压到与编辑页同一高度。
+            edCropTopBar.setPadding(dp(10), dp(5) + cropTopY, dp(10), dp(5));
             edCropTopBar.setVisibility(View.VISIBLE);
         }
         if (edCropBar != null) edCropBar.setVisibility(View.VISIBLE);
