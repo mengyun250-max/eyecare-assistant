@@ -487,8 +487,22 @@ class Config {
      */
     static Config load(Context c, String bg) { return load(c, bg, false); }
 
+    private static final Object CACHE_LOCK = new Object();
+    private static volatile Config cache;
+    private static volatile String cacheBg;
+    private static volatile boolean cacheLand;
+
+    static void invalidateCache() {
+        cache = null;
+    }
+
     /** @param land true = 排版按横屏那一套解析（其他字段与方向无关） */
     static Config load(Context c, String bg, boolean land) {
+        Config hit = cache;
+        if (hit != null && land == cacheLand
+                && (bg == null ? cacheBg == null : bg.equals(cacheBg))) {
+            return hit;
+        }
         migrate(c);
         SharedPreferences sp = c.getSharedPreferences(P, Context.MODE_PRIVATE);
         Config cfg = new Config();
@@ -552,6 +566,11 @@ class Config {
         if (cfg.fullTextAlpha > 100) cfg.fullTextAlpha = 100;
         cfg.lastTick = sp.getLong("lastTick", 0);
         cfg.nextAt = sp.getLong("nextAt", 0);
+        synchronized (CACHE_LOCK) {
+            cache = cfg;
+            cacheBg = bg;
+            cacheLand = land;
+        }
         return cfg;
     }
 
@@ -800,6 +819,7 @@ class Layout {
         String pre = preOf(bg, land);
         for (int i = 0; i + 1 < kv.length; i += 2) putOne(e, pre + kv[i], kv[i + 1]);
         e.apply();
+        Config.invalidateCache();
     }
 
     /**

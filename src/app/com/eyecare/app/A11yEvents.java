@@ -71,8 +71,7 @@ final class A11yEvents {
 
         if (type == TYPE_WINDOWS) {
             if (!A11yCaps.full()) return;
-            WindowLedger.refreshIfStale(svc, 100L);
-            sync(svc, type, pkg, cls, win, self ? "self_win" : "ledger");
+            refreshAndSync(svc, type, pkg, cls, win, self ? "self_win" : "ledger");
             return;
         }
         if (type != TYPE_STATE) {
@@ -99,9 +98,8 @@ final class A11yEvents {
             return;
         }
 
-        // 焦点可能刚变，状态事件到来时强制刷新一次台账，避免继续用旧的焦点值。
-        WindowLedger.refresh(svc);
-        sync(svc, type, pkg, cls, win, self ? "self_state" : "window");
+        // 焦点可能刚变，状态事件也做 100ms 节流；刷新放后台线程，主线程只做 sync。
+        refreshAndSync(svc, type, pkg, cls, win, self ? "self_state" : "window");
     }
 
     /**
@@ -201,6 +199,25 @@ final class A11yEvents {
         return true;
     }
 
+    /**
+     * 台账过期时把 getWindows()/getRoot() 挪到后台线程，刷新完成后回主线程 sync。
+     * 100ms 内的事件直接复用现有台账，避免抖音这类高频事件把主线程顶住。
+     */
+    private static void refreshAndSync(final AccessibilityService svc, final int type,
+                                       final String pkg, final String cls, final int win,
+                                       final String res) {
+        if (!WindowLedger.stale(100L)) {
+            sync(svc, type, pkg, cls, win, res);
+            return;
+        }
+        WindowLedger.refreshAsync(svc, new Runnable() {
+            @Override
+            public void run() {
+                if (A11yService.isAlive()) sync(svc, type, pkg, cls, win, res);
+            }
+        });
+    }
+
     /** 解析失败/台账未跟上时，有界地晚一点再算一次；合并事件，不做无限轮询。 */
     private static void scheduleRetry(AccessibilityService svc, String why, int type,
                                       String pkg, String cls, int win) {
@@ -237,8 +254,7 @@ final class A11yEvents {
             public void run() {
                 pending = null;
                 if (!A11yService.isAlive()) return;
-                WindowLedger.refresh(s);
-                sync(s, pendingType, pendingPkg, pendingCls, pendingWin, "retry");
+                refreshAndSync(s, pendingType, pendingPkg, pendingCls, pendingWin, "retry");
             }
         };
         MAIN.postDelayed(pending, delay);

@@ -4,6 +4,8 @@ import android.accessibilityservice.AccessibilityService;
 import android.content.Context;
 import android.graphics.Rect;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.util.DisplayMetrics;
 import android.view.WindowManager;
@@ -15,6 +17,8 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * 窗口台账：把 getWindows() 的一次快照收束成可查询的小表。
@@ -88,6 +92,32 @@ final class WindowLedger {
     private static volatile int dispH;
     private static final Map<Integer, String> hintPkg = new HashMap<Integer, String>();
     private static final Map<Integer, String> hintCls = new HashMap<Integer, String>();
+    private static final ExecutorService REFRESH_IO = Executors.newSingleThreadExecutor();
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static volatile boolean refreshing;
+
+    static boolean stale(long maxMs) {
+        return SystemClock.uptimeMillis() - at > maxMs;
+    }
+
+    static void refreshAsync(final AccessibilityService svc, final Runnable onDone) {
+        if (refreshing) {
+            if (onDone != null) MAIN.post(onDone);
+            return;
+        }
+        refreshing = true;
+        REFRESH_IO.execute(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    refresh(svc);
+                } finally {
+                    refreshing = false;
+                }
+                if (onDone != null) MAIN.post(onDone);
+            }
+        });
+    }
 
     private WindowLedger() {
     }
@@ -135,7 +165,8 @@ final class WindowLedger {
                     String pkg = null;
                     String cls = null;
                     try {
-                        AccessibilityNodeInfo root = w.getRoot();
+                        boolean needRoot = w.isActive() || w.isFocused() || i < 3;
+                        AccessibilityNodeInfo root = needRoot ? w.getRoot() : null;
                         if (root != null) {
                             CharSequence p = root.getPackageName();
                             if (p != null) pkg = p.toString();

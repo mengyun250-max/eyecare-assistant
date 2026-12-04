@@ -292,7 +292,7 @@ public class ReminderService extends android.app.Service {
         }
         if (!this.loopPosted) {
             this.loopPosted = true;
-            this.h.postDelayed(this.loop, 1000L);
+            this.h.postDelayed(this.loop, 2000L);
         }
         return 1;
     }
@@ -446,7 +446,7 @@ public class ReminderService extends android.app.Service {
     private void ensureLoop() {
         if (this.loopPosted) return;
         this.loopPosted = true;
-        this.h.postDelayed(this.loop, 1000L);
+        this.h.postDelayed(this.loop, 2000L);
     }
 
     private boolean showNow(com.eyecare.app.Config configLoad, String strResolve, long jCurrentTimeMillis) {
@@ -485,7 +485,7 @@ public class ReminderService extends android.app.Service {
                 return false;
             }
             this.loopPosted = true;
-            this.h.postDelayed(this.loop, 1000L);
+            this.h.postDelayed(this.loop, 2000L);
             return false;
         }
         if (com.eyecare.app.Overlay.get().isShowing()) {
