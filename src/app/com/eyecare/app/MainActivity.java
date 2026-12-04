@@ -3152,7 +3152,19 @@ public class MainActivity extends Activity {
             for (TextView t : edDegTags) if (t != null) t.setVisibility(View.GONE);
         }
         if (edGuideV != null) edGuideV.setVisibility(View.GONE);
-        int cropTopY = edTopBar != null ? edTopBar.getTop() : 0;
+        // getTop() 是相对父容器的；编辑页顶栏在安全区内，裁剪页 root 贴屏幕最上沿。
+        // 用屏幕绝对坐标差，才能把裁剪顶栏放到与编辑顶栏相同高度（状态栏/挖孔下）。
+        int cropTopY = 0;
+        if (edTopBar != null) {
+            int[] edLoc = new int[2];
+            edTopBar.getLocationOnScreen(edLoc);
+            int[] cropLoc = new int[2];
+            View cropParent = edCropTopBar != null ? (View) edCropTopBar.getParent() : null;
+            if (cropParent != null) {
+                cropParent.getLocationOnScreen(cropLoc);
+                cropTopY = Math.max(0, edLoc[1] - cropLoc[1]);
+            }
+        }
         if (edTopBar != null) edTopBar.setVisibility(View.GONE);
         if (edDockRef != null) edDockRef.setVisibility(View.GONE);
         if (edCropTopBar != null) {
