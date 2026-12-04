@@ -9797,14 +9797,14 @@ public class MainActivity extends Activity {
         title.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1.0f));
         head.addView(title);
         FrameLayout histDone = new FrameLayout(this);
-        histDone.setContentDescription("完成");
+        histDone.setContentDescription("关闭");
         histDone.setBackground(ripple(0x00000000, 22.0f));
         histDone.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View view) {
                 overlayCloseTop();
             }
         });
-        ImageView histDoneIcon = icon(R.drawable.ic_check, this.ACCENT, 24.0f);
+        ImageView histDoneIcon = icon(R.drawable.ic_close, this.BODY, 24.0f);
         histDone.addView(histDoneIcon, new FrameLayout.LayoutParams(dp(24.0f), dp(24.0f), Gravity.CENTER));
         LinearLayout.LayoutParams histDoneLp = new LinearLayout.LayoutParams(dp(44.0f), dp(44.0f));
         histDoneLp.leftMargin = dp(8.0f);
@@ -12911,7 +12911,7 @@ public class MainActivity extends Activity {
         textViewTv.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1.0f));
         linearLayout2.addView(textViewTv);
         FrameLayout quietDone = new FrameLayout(this);
-        quietDone.setContentDescription("完成");
+        quietDone.setContentDescription("关闭");
         quietDone.setBackground(ripple(0x00000000, 22.0f));
         quietDone.setOnClickListener(new View.OnClickListener() { // from class: com.eyecare.app.MainActivity.271
             @Override // android.view.View.OnClickListener
@@ -12919,7 +12919,7 @@ public class MainActivity extends Activity {
                 MainActivity.this.overlayCloseTop();
             }
         });
-        ImageView quietDoneIcon = icon(R.drawable.ic_check, this.ACCENT, 24.0f);
+        ImageView quietDoneIcon = icon(R.drawable.ic_close, this.BODY, 24.0f);
         quietDone.addView(quietDoneIcon, new FrameLayout.LayoutParams(dp(24.0f), dp(24.0f), Gravity.CENTER));
         LinearLayout.LayoutParams quietDoneLp = new LinearLayout.LayoutParams(dp(44.0f), dp(44.0f));
         quietDoneLp.leftMargin = dp(8.0f);
@@ -13424,24 +13424,13 @@ public class MainActivity extends Activity {
         LinearLayout hd = new LinearLayout(this);
         hd.setOrientation(LinearLayout.HORIZONTAL);
         hd.setGravity(Gravity.CENTER_VERTICAL);
-        FrameLayout backBtn = new FrameLayout(this);
-        backBtn.setContentDescription("返回");
-        backBtn.setBackground(ripple(0x00000000, 22.0f));
-        backBtn.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { overlayCloseTop(); refreshQuietApps(); }
-        });
-        TextView backGlyph = tv("‹", 24.0f, TITLE, false);
-        backBtn.addView(backGlyph, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
-        LinearLayout.LayoutParams backLp = new LinearLayout.LayoutParams(dp(44.0f), dp(44.0f));
-        backLp.rightMargin = dp(2.0f);
-        hd.addView(backBtn, backLp);
         final TextView title = tv("免打扰应用", FS_H2, TITLE, true);
         title.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         hd.addView(title);
         final FrameLayout doneTop = new FrameLayout(this);
-        doneTop.setContentDescription("完成");
+        doneTop.setContentDescription("关闭");
         doneTop.setBackground(ripple(0x00000000, 22.0f));
-        ImageView doneTopIcon = icon(R.drawable.ic_check, ACCENT, 24.0f);
+        ImageView doneTopIcon = icon(R.drawable.ic_close, BODY, 24.0f);
         doneTop.addView(doneTopIcon, new FrameLayout.LayoutParams(dp(24.0f), dp(24.0f), Gravity.CENTER));
         LinearLayout.LayoutParams doneTopLp = new LinearLayout.LayoutParams(dp(44.0f), dp(44.0f));
         doneTopLp.leftMargin = dp(8.0f);
