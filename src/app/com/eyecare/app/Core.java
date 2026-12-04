@@ -1097,6 +1097,7 @@ class Settings {
             else e.putString(k, v == null ? "" : v.toString());
         }
         e.apply();
+        Config.invalidateCache();
     }
 
     static SharedPreferences prefs(Context c) { return sp(c); }
