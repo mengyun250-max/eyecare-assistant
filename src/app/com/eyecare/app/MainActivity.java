@@ -138,6 +138,7 @@ public class MainActivity extends Activity {
     private boolean showAllHistory = false;
     private boolean showCopy = false;
     private boolean showReminderSettings = false;
+    private String previewNearName;      // 轮播当前停留页，重建时恢复
     private boolean showAdv = false;
     private boolean showPerm = false;
     private boolean showAllWl = false;
@@ -9110,7 +9111,8 @@ public class MainActivity extends Activity {
         LinearLayout c9 = card();
         if (fullMode) {
             final java.util.List<java.io.File> bgList = BgStore.list(this);
-            final String curName = cfg.bgCurrent == null ? "" : cfg.bgCurrent;
+            final String curName = previewNearName != null ? previewNearName
+                    : (cfg.bgCurrent == null ? "" : cfg.bgCurrent);
             final String styleNow = cfg.uiStyle == null ? "full" : cfg.uiStyle;
             final boolean hasAdjust = "full".equals(styleNow) || !bgList.isEmpty();
 
@@ -9191,6 +9193,7 @@ public class MainActivity extends Activity {
             acts.addView(tryBtn, halfB);
             c9.addView(acts, actsLp);
 
+            final LinearLayout[] ctrlsBox = new LinearLayout[1];
             if (hasAdjust) {
                 // 分隔线 + 整行披露：调整显示不再是角落里一行裸字
                 View pvHr = new View(this);
@@ -9216,7 +9219,12 @@ public class MainActivity extends Activity {
                 adjRow.setOnClickListener(new View.OnClickListener() {
                     @Override public void onClick(View v) {
                         showReminderSettings = !showReminderSettings;
-                        render();
+                        adj.setText(showReminderSettings ? "收起调整" : "调整显示");
+                        adjChev.setRotation(showReminderSettings ? 180f : 0f);
+                        if (ctrlsBox[0] != null) {
+                            ctrlsBox[0].setVisibility(showReminderSettings
+                                    ? View.VISIBLE : View.GONE);
+                        }
                     }
                 });
                 c9.addView(adjRow);
@@ -9224,6 +9232,7 @@ public class MainActivity extends Activity {
 
             LinearLayout ctrls = new LinearLayout(this);
             ctrls.setOrientation(LinearLayout.VERTICAL);
+            ctrlsBox[0] = ctrls;
             final int chipPad = dp(11);
             final float chipSp = 11.5f;
 
@@ -9392,7 +9401,8 @@ public class MainActivity extends Activity {
             });
             ctrls.addView(et2);
 
-            if (hasAdjust && showReminderSettings) {
+            if (hasAdjust) {
+                ctrls.setVisibility(showReminderSettings ? View.VISIBLE : View.GONE);
                 c9.addView(ctrls);
             }
         }
@@ -11443,6 +11453,7 @@ public class MainActivity extends Activity {
                 @Override public void onScrollChange(View v, int x, int y, int ox, int oy) {
                     updateVisuals();
                     ensureWindow(nearest());
+                    previewNearName = names.get(nearest());
                     uiH.removeCallbacks(snapR);
                     uiH.postDelayed(snapR, 120);
                 }
