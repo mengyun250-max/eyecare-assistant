@@ -3154,28 +3154,32 @@ public class MainActivity extends Activity {
         if (edGuideV != null) edGuideV.setVisibility(View.GONE);
         // getTop() 是相对父容器的；编辑页顶栏在安全区内，裁剪页 root 贴屏幕最上沿。
         // 用屏幕绝对坐标差，才能把裁剪顶栏放到与编辑顶栏相同高度（状态栏/挖孔下）。
-        int cropTopY = 0;
-        if (edTopBar != null) {
-            int[] edLoc = new int[2];
-            edTopBar.getLocationOnScreen(edLoc);
-            int[] cropLoc = new int[2];
-            View cropParent = edCropTopBar != null ? (View) edCropTopBar.getParent() : null;
-            if (cropParent != null) {
-                cropParent.getLocationOnScreen(cropLoc);
-                cropTopY = Math.max(0, edLoc[1] - cropLoc[1]);
-            }
-        }
+        int cropTopY = edTopBar != null ? edTopBar.getTop() : 0;
         if (edTopBar != null) edTopBar.setVisibility(View.GONE);
         if (edDockRef != null) edDockRef.setVisibility(View.GONE);
         if (edCropTopBar != null) {
             ViewGroup.LayoutParams cropTopLp = edCropTopBar.getLayoutParams();
             if (cropTopLp instanceof FrameLayout.LayoutParams) {
-                ((FrameLayout.LayoutParams) cropTopLp).topMargin = 0;
+                ((FrameLayout.LayoutParams) cropTopLp).topMargin = cropTopY;
                 edCropTopBar.setLayoutParams(cropTopLp);
             }
-            // 顶栏父容器可能忽略 topMargin（裁剪页根布局/重排），改用内边距把按钮压到与编辑页同一高度。
-            edCropTopBar.setPadding(dp(10), dp(5) + cropTopY, dp(10), dp(5));
+            edCropTopBar.setPadding(dp(10), dp(5), dp(10), dp(5));
             edCropTopBar.setVisibility(View.VISIBLE);
+            final int dbgY = cropTopY;
+            edCropTopBar.post(new Runnable() {
+                @Override public void run() {
+                    if (edCropTopBar == null) return;
+                    int[] a = new int[2], b = new int[2];
+                    edCropTopBar.getLocationOnScreen(a);
+                    edCropTopBar.getLocationInWindow(b);
+                    ViewGroup.MarginLayoutParams mp = (ViewGroup.MarginLayoutParams) edCropTopBar.getLayoutParams();
+                    android.util.Log.d("CropAlign", "cropTopY=" + dbgY
+                            + " barScreenY=" + a[1] + " barWinY=" + b[1]
+                            + " topMargin=" + mp.topMargin
+                            + " paddingTop=" + edCropTopBar.getPaddingTop()
+                            + " h=" + edCropTopBar.getHeight());
+                }
+            });
         }
         if (edCropBar != null) edCropBar.setVisibility(View.VISIBLE);
         edCropMode = true;
