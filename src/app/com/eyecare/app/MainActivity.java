@@ -3152,9 +3152,17 @@ public class MainActivity extends Activity {
             for (TextView t : edDegTags) if (t != null) t.setVisibility(View.GONE);
         }
         if (edGuideV != null) edGuideV.setVisibility(View.GONE);
+        int cropTopY = edTopBar != null ? edTopBar.getTop() : 0;
         if (edTopBar != null) edTopBar.setVisibility(View.GONE);
         if (edDockRef != null) edDockRef.setVisibility(View.GONE);
-        if (edCropTopBar != null) edCropTopBar.setVisibility(View.VISIBLE);
+        if (edCropTopBar != null) {
+            ViewGroup.LayoutParams cropTopLp = edCropTopBar.getLayoutParams();
+            if (cropTopLp instanceof FrameLayout.LayoutParams) {
+                ((FrameLayout.LayoutParams) cropTopLp).topMargin = cropTopY;
+                edCropTopBar.setLayoutParams(cropTopLp);
+            }
+            edCropTopBar.setVisibility(View.VISIBLE);
+        }
         if (edCropBar != null) edCropBar.setVisibility(View.VISIBLE);
         edCropMode = true;
         paintCropChips();
