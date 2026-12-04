@@ -3154,7 +3154,7 @@ public class MainActivity extends Activity {
         if (edGuideV != null) edGuideV.setVisibility(View.GONE);
         // getTop() 是相对父容器的；编辑页顶栏在安全区内，裁剪页 root 贴屏幕最上沿。
         // 用屏幕绝对坐标差，才能把裁剪顶栏放到与编辑顶栏相同高度（状态栏/挖孔下）。
-        int cropTopY = edTopBar != null ? edTopBar.getTop() : 0;
+        int cropTopY = edTopBar != null ? edTopBar.getTop() + edTopBar.getPaddingTop() : 0;
         if (edTopBar != null) edTopBar.setVisibility(View.GONE);
         if (edDockRef != null) edDockRef.setVisibility(View.GONE);
         if (edCropTopBar != null) {
@@ -3173,11 +3173,27 @@ public class MainActivity extends Activity {
                     edCropTopBar.getLocationOnScreen(a);
                     edCropTopBar.getLocationInWindow(b);
                     ViewGroup.MarginLayoutParams mp = (ViewGroup.MarginLayoutParams) edCropTopBar.getLayoutParams();
-                    android.util.Log.d("CropAlign", "cropTopY=" + dbgY
+                    String cropMsg = "cropTopY=" + dbgY
                             + " barScreenY=" + a[1] + " barWinY=" + b[1]
                             + " topMargin=" + mp.topMargin
                             + " paddingTop=" + edCropTopBar.getPaddingTop()
-                            + " h=" + edCropTopBar.getHeight());
+                            + " h=" + edCropTopBar.getHeight();
+                    ViewGroup cropPar = (ViewGroup) edCropTopBar.getParent();
+                    if (cropPar != null) {
+                        int[] p = new int[2];
+                        cropPar.getLocationOnScreen(p);
+                        cropMsg += " parentScreenY=" + p[1] + " parentH=" + cropPar.getHeight()
+                                + " parentTop=" + cropPar.getTop();
+                    }
+                    android.util.Log.i("CropAlign", cropMsg);
+                    try {
+                        java.io.File cropLog = new java.io.File(getExternalFilesDir(null), "crop.txt");
+                        java.io.FileOutputStream cropOut = new java.io.FileOutputStream(cropLog, false);
+                        cropOut.write(cropMsg.getBytes("UTF-8"));
+                        cropOut.close();
+                    } catch (Throwable cropErr) {
+                        android.util.Log.i("CropAlign", "file failed: " + cropErr);
+                    }
                 }
             });
         }
