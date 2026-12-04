@@ -3163,7 +3163,7 @@ public class MainActivity extends Activity {
                 ((FrameLayout.LayoutParams) cropTopLp).topMargin = cropTopY;
                 edCropTopBar.setLayoutParams(cropTopLp);
             }
-            edCropTopBar.setPadding(dp(10), dp(5), dp(10), dp(5));
+            edCropTopBar.setPadding(dp(10), 0, dp(10), dp(5));
             edCropTopBar.setVisibility(View.VISIBLE);
             final int dbgY = cropTopY;
             edCropTopBar.post(new Runnable() {
@@ -3835,7 +3835,7 @@ public class MainActivity extends Activity {
         cropTop.setGravity(Gravity.CENTER_VERTICAL);
         cropTop.setClickable(false);
         cropTop.setFocusable(false);
-        cropTop.setPadding(dp(10), dp(5), dp(10), dp(5));
+        cropTop.setPadding(dp(10), 0, dp(10), dp(5));
         cropTop.setVisibility(View.GONE);
         FrameLayout.LayoutParams ctLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
