@@ -3671,7 +3671,7 @@ public class MainActivity extends Activity {
             }
         });
 
-        TextView btnDone = tv("✓ 完成", FS_BODY_S, 0xFF0B1220, true);
+        TextView btnDone = tv("✓", FS_BODY_S, 0xFF0B1220, true);
         btnDone.setGravity(Gravity.CENTER);
         btnDone.setBackground(ripple(hi, R_BOX));
         LinearLayout.LayoutParams doneLp = new LinearLayout.LayoutParams(
@@ -3838,7 +3838,7 @@ public class MainActivity extends Activity {
         cropTop.addView(cTitle, ctTitleLp);
         cropTop.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
 
-        TextView cDone = tv("✓ 完成", FS_BODY_S, 0xFF0B1220, true);
+        TextView cDone = tv("✓", FS_BODY_S, 0xFF0B1220, true);
         cDone.setGravity(Gravity.CENTER);
         cDone.setBackground(ripple(hi, R_BOX));
         cDone.setPadding(dp(12), 0, dp(12), 0);
@@ -4834,7 +4834,7 @@ public class MainActivity extends Activity {
         getSharedPreferences("eyecare", MODE_PRIVATE)
                 .edit().putBoolean("edTutorV1", true).apply();
         View decor = getWindow().getDecorView();
-        View doneV = findTextByValue(decor, "✓ 完成");
+        View doneV = findTextByValue(decor, "✓");
         // 底栏首格会随选中项在「数字 / 标题 / 文案」之间切换，按文字找会在后两者时落空，
         // 导致「再看一遍教程」像是没反应；优先用记住的那一格。
         View chipsV = (edSelChip != null && edSelChip.isAttachedToWindow())
@@ -4930,7 +4930,7 @@ public class MainActivity extends Activity {
                     ? "1 / 3\n\n点按画面中的文字即可选中；拖动可调整位置，双指可缩放大小。"
                     : s == 1
                     ? "2 / 3\n\n通过底部工具栏可切换需要调整的段落：数字、标题或文案。"
-                    : "3 / 3\n\n完成编辑后点按「✓ 完成」保存；点按左上角「✕」不保存。");
+                    : "3 / 3\n\n完成编辑后点按「✓」保存；点按左上角「✕」不保存。");
             post(new Runnable() {
                 @Override public void run() { layoutStep(); }
             });
@@ -9805,14 +9805,14 @@ public class MainActivity extends Activity {
         title.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1.0f));
         head.addView(title);
         FrameLayout histDone = new FrameLayout(this);
-        histDone.setContentDescription("完成");
+        histDone.setContentDescription("关闭");
         histDone.setBackground(ripple(0x00000000, 22.0f));
         histDone.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View view) {
                 overlayCloseTop();
             }
         });
-        ImageView histDoneIcon = icon(R.drawable.ic_check, this.ACCENT, 24.0f);
+        ImageView histDoneIcon = icon(R.drawable.ic_close, this.BODY, 24.0f);
         histDone.addView(histDoneIcon, new FrameLayout.LayoutParams(dp(24.0f), dp(24.0f), Gravity.CENTER));
         LinearLayout.LayoutParams histDoneLp = new LinearLayout.LayoutParams(dp(44.0f), dp(44.0f));
         histDoneLp.leftMargin = dp(8.0f);
@@ -12919,7 +12919,7 @@ public class MainActivity extends Activity {
         textViewTv.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1.0f));
         linearLayout2.addView(textViewTv);
         FrameLayout quietDone = new FrameLayout(this);
-        quietDone.setContentDescription("完成");
+        quietDone.setContentDescription("关闭");
         quietDone.setBackground(ripple(0x00000000, 22.0f));
         quietDone.setOnClickListener(new View.OnClickListener() { // from class: com.eyecare.app.MainActivity.271
             @Override // android.view.View.OnClickListener
@@ -12927,7 +12927,7 @@ public class MainActivity extends Activity {
                 MainActivity.this.overlayCloseTop();
             }
         });
-        ImageView quietDoneIcon = icon(R.drawable.ic_check, this.ACCENT, 24.0f);
+        ImageView quietDoneIcon = icon(R.drawable.ic_close, this.BODY, 24.0f);
         quietDone.addView(quietDoneIcon, new FrameLayout.LayoutParams(dp(24.0f), dp(24.0f), Gravity.CENTER));
         LinearLayout.LayoutParams quietDoneLp = new LinearLayout.LayoutParams(dp(44.0f), dp(44.0f));
         quietDoneLp.leftMargin = dp(8.0f);
@@ -13436,9 +13436,9 @@ public class MainActivity extends Activity {
         title.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         hd.addView(title);
         final FrameLayout doneTop = new FrameLayout(this);
-        doneTop.setContentDescription("完成");
+        doneTop.setContentDescription("关闭");
         doneTop.setBackground(ripple(0x00000000, 22.0f));
-        ImageView doneTopIcon = icon(R.drawable.ic_check, ACCENT, 24.0f);
+        ImageView doneTopIcon = icon(R.drawable.ic_close, BODY, 24.0f);
         doneTop.addView(doneTopIcon, new FrameLayout.LayoutParams(dp(24.0f), dp(24.0f), Gravity.CENTER));
         LinearLayout.LayoutParams doneTopLp = new LinearLayout.LayoutParams(dp(44.0f), dp(44.0f));
         doneTopLp.leftMargin = dp(8.0f);
