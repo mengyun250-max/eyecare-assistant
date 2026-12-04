@@ -7164,6 +7164,8 @@ public class MainActivity extends Activity {
 
         TextView cancel = tv("取消", FS_TITLE, BODY, false);
         cancel.setPadding(dp(16), dp(8), dp(16), dp(8));
+        cancel.setMinHeight(dp(44.0f));
+        cancel.setGravity(Gravity.CENTER);
         cancel.setBackground(ripple(CHIP, R_ROW));
         cancel.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { overlayCloseTop(); }
@@ -7172,6 +7174,8 @@ public class MainActivity extends Activity {
 
         TextView done = tv("完成", FS_TITLE, ACCENT_ON, true);
         done.setPadding(dp(20), dp(8), dp(20), dp(8));
+        done.setMinHeight(dp(44.0f));
+        done.setGravity(Gravity.CENTER);
         done.setBackground(ripple(ACCENT, R_ROW));
         LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -9792,15 +9796,19 @@ public class MainActivity extends Activity {
         TextView title = tv("历史记录", 17.0f, this.TITLE, true);
         title.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1.0f));
         head.addView(title);
-        TextView done = tv("完成", 14.0f, this.ACCENT, true);
-        done.setPadding(dp(12.0f), dp(6.0f), dp(12.0f), dp(6.0f));
-        done.setBackground(ripple(this.CHIP, 12.0f));
-        done.setOnClickListener(new View.OnClickListener() {
+        FrameLayout histDone = new FrameLayout(this);
+        histDone.setContentDescription("完成");
+        histDone.setBackground(ripple(0x00000000, 22.0f));
+        histDone.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View view) {
                 overlayCloseTop();
             }
         });
-        head.addView(done);
+        ImageView histDoneIcon = icon(R.drawable.ic_check, this.ACCENT, 24.0f);
+        histDone.addView(histDoneIcon, new FrameLayout.LayoutParams(dp(24.0f), dp(24.0f), Gravity.CENTER));
+        LinearLayout.LayoutParams histDoneLp = new LinearLayout.LayoutParams(dp(44.0f), dp(44.0f));
+        histDoneLp.leftMargin = dp(8.0f);
+        head.addView(histDone, histDoneLp);
         card.addView(head);
 
         Config configLoad = Config.load(this, null);
@@ -10128,10 +10136,14 @@ public class MainActivity extends Activity {
         btns.setPadding(0, dp(FS_TINY), 0, 0);
         TextView cancel = tv("取消", 14f, BODY, false);
         cancel.setPadding(dp(16), dp(8), dp(16), dp(8));
+        cancel.setMinHeight(dp(44.0f));
+        cancel.setGravity(Gravity.CENTER);
         cancel.setBackground(ripple(CHIP, 12));
         cancel.setOnClickListener(v -> overlayCloseTop());
         TextView save = tv("保存", 14f, ACCENT_ON, true);
         save.setPadding(dp(20), dp(8), dp(20), dp(8));
+        save.setMinHeight(dp(44.0f));
+        save.setGravity(Gravity.CENTER);
         save.setBackground(ripple(ACCENT, 12));
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-2, -2);
         slp.leftMargin = dp(FS_TINY);
@@ -11918,6 +11930,8 @@ public class MainActivity extends Activity {
         linearLayout2.setPadding(0, dp(14.0f), 0, 0);
         TextView textViewTv2 = tv("取消", 14.0f, this.BODY, false);
         textViewTv2.setPadding(dp(16.0f), dp(8.0f), dp(16.0f), dp(8.0f));
+        textViewTv2.setMinHeight(dp(44.0f));
+        textViewTv2.setGravity(Gravity.CENTER);
         textViewTv2.setBackground(ripple(this.CHIP, 12.0f));
         textViewTv2.setOnClickListener(new View.OnClickListener() { // from class: com.eyecare.app.MainActivity.256
             @Override // android.view.View.OnClickListener
@@ -11928,6 +11942,8 @@ public class MainActivity extends Activity {
         linearLayout2.addView(textViewTv2);
         TextView textViewTv3 = tv("清空", 14.0f, this.ACCENT_ON, true);
         textViewTv3.setPadding(dp(20.0f), dp(8.0f), dp(20.0f), dp(8.0f));
+        textViewTv3.setMinHeight(dp(44.0f));
+        textViewTv3.setGravity(Gravity.CENTER);
         textViewTv3.setBackground(ripple(this.dark ? DANGER_ON_DARK : DANGER, 12.0f));
         if (this.dark) {
             textViewTv3.setTextColor(-13954030);
@@ -12894,18 +12910,20 @@ public class MainActivity extends Activity {
         TextView textViewTv = tv("免打扰", 17.0f, this.TITLE, true);
         textViewTv.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1.0f));
         linearLayout2.addView(textViewTv);
-        TextView textViewTv2 = tv("完成", 14.0f, this.ACCENT, true);
-        textViewTv2.setPadding(dp(12.0f), dp(10.0f), dp(12.0f), dp(10.0f));
-        textViewTv2.setMinHeight(dp(44.0f));
-        textViewTv2.setGravity(Gravity.CENTER);
-        textViewTv2.setBackground(ripple(this.CHIP, 12.0f));
-        textViewTv2.setOnClickListener(new View.OnClickListener() { // from class: com.eyecare.app.MainActivity.271
+        FrameLayout quietDone = new FrameLayout(this);
+        quietDone.setContentDescription("完成");
+        quietDone.setBackground(ripple(0x00000000, 22.0f));
+        quietDone.setOnClickListener(new View.OnClickListener() { // from class: com.eyecare.app.MainActivity.271
             @Override // android.view.View.OnClickListener
             public void onClick(View view) {
                 MainActivity.this.overlayCloseTop();
             }
         });
-        linearLayout2.addView(textViewTv2);
+        ImageView quietDoneIcon = icon(R.drawable.ic_check, this.ACCENT, 24.0f);
+        quietDone.addView(quietDoneIcon, new FrameLayout.LayoutParams(dp(24.0f), dp(24.0f), Gravity.CENTER));
+        LinearLayout.LayoutParams quietDoneLp = new LinearLayout.LayoutParams(dp(44.0f), dp(44.0f));
+        quietDoneLp.leftMargin = dp(8.0f);
+        linearLayout2.addView(quietDone, quietDoneLp);
         linearLayout.addView(linearLayout2);
         Config configLoad = Config.load(this, null);
         final TextView textViewTv3 = tv(quietStatusText(configLoad), 12.0f, this.ACCENT, false);
@@ -13406,26 +13424,39 @@ public class MainActivity extends Activity {
         LinearLayout hd = new LinearLayout(this);
         hd.setOrientation(LinearLayout.HORIZONTAL);
         hd.setGravity(Gravity.CENTER_VERTICAL);
-        TextView back = tv("‹", FS_H2, TITLE, false);
-        back.setPadding(dp(2), 0, dp(10), 0);
-        back.setOnClickListener(new View.OnClickListener() {
+        FrameLayout backBtn = new FrameLayout(this);
+        backBtn.setContentDescription("返回");
+        backBtn.setBackground(ripple(0x00000000, 22.0f));
+        backBtn.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { overlayCloseTop(); refreshQuietApps(); }
         });
-        hd.addView(back);
+        TextView backGlyph = tv("‹", 24.0f, TITLE, false);
+        backBtn.addView(backGlyph, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        LinearLayout.LayoutParams backLp = new LinearLayout.LayoutParams(dp(44.0f), dp(44.0f));
+        backLp.rightMargin = dp(2.0f);
+        hd.addView(backBtn, backLp);
         final TextView title = tv("免打扰应用", FS_H2, TITLE, true);
         title.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         hd.addView(title);
-        final TextView doneTop = tv("完成", FS_CAPTION, ACCENT, true);
-        doneTop.setPadding(dp(10), dp(5), dp(10), dp(5));
-        doneTop.setBackground(ripple(CHIP, R_SMALL));
-        hd.addView(doneTop);
+        final FrameLayout doneTop = new FrameLayout(this);
+        doneTop.setContentDescription("完成");
+        doneTop.setBackground(ripple(0x00000000, 22.0f));
+        ImageView doneTopIcon = icon(R.drawable.ic_check, ACCENT, 24.0f);
+        doneTop.addView(doneTopIcon, new FrameLayout.LayoutParams(dp(24.0f), dp(24.0f), Gravity.CENTER));
+        LinearLayout.LayoutParams doneTopLp = new LinearLayout.LayoutParams(dp(44.0f), dp(44.0f));
+        doneTopLp.leftMargin = dp(8.0f);
+        hd.addView(doneTop, doneTopLp);
         root.addView(hd);
 
-        final TextView qAll = tv("全选", FS_CAPTION, ACCENT, true);
-        final TextView qNone = tv("清空", FS_CAPTION, BODY, false);
-        qAll.setPadding(dp(10), dp(5), dp(10), dp(5));
+        final TextView qAll = tv("全选", FS_BODY_S, ACCENT, true);
+        final TextView qNone = tv("清空", FS_BODY_S, BODY, false);
+        qAll.setPadding(dp(12), dp(8), dp(12), dp(8));
+        qAll.setMinHeight(dp(40.0f));
+        qAll.setGravity(Gravity.CENTER);
         qAll.setBackground(ripple(CHIP, R_SMALL));
-        qNone.setPadding(dp(10), dp(5), dp(10), dp(5));
+        qNone.setPadding(dp(12), dp(8), dp(12), dp(8));
+        qNone.setMinHeight(dp(40.0f));
+        qNone.setGravity(Gravity.CENTER);
         qNone.setBackground(ripple(CHIP, R_SMALL));
 
         // 面板一：应用（搜索 / 分类 / 列表），和「时段」面板互斥显示
@@ -13450,10 +13481,10 @@ public class MainActivity extends Activity {
 
         // 第 2 层：四段等宽分类胶囊（计数直接融进标签，砍掉原已选横滑条与统计行）
         final int[] tab = {0};   // 0 全部 / 1 常用 / 2 游戏 / 3 已选
-        final TextView fAll = tv("", FS_CAPTION, BODY, false);
-        final TextView fCommon = tv("", FS_CAPTION, BODY, false);
-        final TextView fGame = tv("", FS_CAPTION, BODY, false);
-        final TextView fOnly = tv("", FS_CAPTION, BODY, false);
+        final TextView fAll = tv("", FS_BODY_S, BODY, false);
+        final TextView fCommon = tv("", FS_BODY_S, BODY, false);
+        final TextView fGame = tv("", FS_BODY_S, BODY, false);
+        final TextView fOnly = tv("", FS_BODY_S, BODY, false);
         final TextView[] tabs = {fAll, fCommon, fGame, fOnly};
         LinearLayout filterRow = new LinearLayout(this);
         filterRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -13463,6 +13494,7 @@ public class MainActivity extends Activity {
             c.setGravity(Gravity.CENTER);
             c.setSingleLine(true);
             c.setPadding(dp(6), dp(8), dp(6), dp(8));
+            c.setMinHeight(dp(40.0f));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             if (ti > 0) lp.leftMargin = dp(6);
