@@ -11795,7 +11795,8 @@ public class MainActivity extends Activity {
         if (histItem.count > 1) {
             title = "熄屏跳过 ×" + histItem.count;
         } else if (histRow.pkg != null && histRow.pkg.length() > 0) {
-            title = Util.appLabel(this, histRow.pkg);
+            String stored = histRow.label;
+            title = (stored != null && !stored.isEmpty()) ? stored : Util.appLabel(this, histRow.pkg);
         } else {
             title = histRow.tailText();
         }
@@ -13185,13 +13186,20 @@ public class MainActivity extends Activity {
             iconBg.setColor(this.SOFT);
             icon.setBackground(iconBg);
             icon.setClipToOutline(true);
-            String name;
-            try {
-                icon.setImageDrawable(pm.getApplicationIcon(str));
-                name = String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(str, 0)));
-            } catch (Exception unused) {
-                name = str;
+            Drawable appIcon = appIconCache.get(str);
+            if (appIcon == null) {
+                try {
+                    appIcon = pm.getApplicationIcon(str);
+                } catch (Exception unused) {
+                }
+                if (appIcon != null) appIconCache.put(str, appIcon);
             }
+            if (appIcon != null) {
+                icon.setImageDrawable(appIcon);
+            } else {
+                icon.setImageResource(android.R.drawable.sym_def_app_icon);
+            }
+            String name = Util.appLabel(this, str);
             icon.setContentDescription(name + "，长按移除");
             LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(32.0f), dp(32.0f));
             iconLp.rightMargin = dp(8.0f);

@@ -1605,15 +1605,23 @@ class Util {
                 || tail.contains("multi") || tail.contains("space") || tail.matches("\\d{1,2}");
     }
 
+    private static final java.util.HashMap<String, String> APP_LABELS = new java.util.HashMap<>();
+
     static String appLabel(Context c, String pkg) {
         if (pkg == null || pkg.isEmpty()) return "未识别应用";
+        String cached = APP_LABELS.get(pkg);
+        if (cached != null) return cached;
         try {
             PackageManager pm = c.getPackageManager();
             ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);
-            return pm.getApplicationLabel(ai).toString();
+            String label = pm.getApplicationLabel(ai).toString();
+            if (!label.isEmpty()) {
+                APP_LABELS.put(pkg, label);
+                return label;
+            }
         } catch (Throwable t) {
-            return pkg;
         }
+        return pkg;
     }
 
     /** 人性化的"下一次"时刻：今天 19:36 / 明天 08:00 / 11月16日 08:00 */
