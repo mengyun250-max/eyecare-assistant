@@ -51,7 +51,7 @@ final class UpdateChecker {
             "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/version.json",
             "https://gh-proxy.com/https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/version.json"
     };
-    private static final String PREF = "update";
+    static final String PREF = "update";
     private static final long DAY = 24L * 60 * 60 * 1000;
     private static final String FILE_PREFIX = "eye_care_usage_";
     private static final String MIME = "application/vnd.android.package-archive";
@@ -141,44 +141,12 @@ final class UpdateChecker {
     private static void showUpdate(final Activity a, final JSONObject m, final int code) {
         pendingMeta = m;
         apkIndex[0] = 0;
-        String name = m.optString("name", String.valueOf(code));
-        StringBuilder notes = new StringBuilder();
-        JSONArray arr = m.optJSONArray("notes");
-        if (arr != null) {
-            for (int i = 0; i < arr.length() && i < 6; i++) {
-                notes.append("· ").append(arr.optString(i)).append('\n');
-            }
+        if (a instanceof MainActivity) {
+            ((MainActivity) a).showUpdateBar(m, code);
         }
-        TextView title = tv(a, "发现新版本 " + name, 17f, title(a), true);
-        TextView body = tv(a, notes.length() == 0 ? "有新版本可用。" : notes.toString().trim(),
-                12f, body(a), false);
-        body.setLineSpacing(a.getResources().getDisplayMetrics().density * 5f, 1f);
-        body.setPadding(0, dp(a, 8), 0, 0);
-        LinearLayout box = new LinearLayout(a);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(a, 20), dp(a, 16), dp(a, 20), dp(a, 4));
-        box.addView(title);
-        box.addView(body);
-
-        AlertDialog d = new AlertDialog.Builder(a)
-                .setView(box)
-                .setPositiveButton("更新", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface dialog, int which) {
-                        startDownload(a, m);
-                    }
-                })
-                .setNegativeButton("稍后", null)
-                .setNeutralButton("忽略此版本", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface dialog, int which) {
-                        a.getSharedPreferences(PREF, Context.MODE_PRIVATE)
-                                .edit().putInt("ignored", code).apply();
-                    }
-                })
-                .create();
-        d.show();
     }
 
-    private static void startDownload(final Activity a, final JSONObject m) {
+    static void startDownload(final Activity a, final JSONObject m) {
         final String[] urls = apkUrls(m);
         if (urls.length == 0) {
             toast(a, "更新包地址为空");

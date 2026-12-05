@@ -99,6 +99,9 @@ public class MainActivity extends Activity {
     private android.widget.PopupWindow tipPop;
     private boolean dark;
     int BG, CARD, CHIP, SOFT, TITLE, BODY, ACCENT, ACCENT_ON, TRACK, DIVIDER;
+    JSONObject updMeta;
+    int updCode;
+    String updName;
 
     /** 权限状态缓存：一次 render 只算一遍，红字和清单共用 */
     private PermState permNow;
@@ -199,6 +202,13 @@ public class MainActivity extends Activity {
     /** 启动后静默检查更新；失败不打扰。 */
     private void maybeCheckUpdate() {
         try { UpdateChecker.check(this, false); } catch (Throwable ignored) { }
+    }
+
+    void showUpdateBar(JSONObject m, int code) {
+        updMeta = m;
+        updCode = code;
+        updName = m.optString("name", String.valueOf(code));
+        render();
     }
 
     @Override protected void onCreate(Bundle b) {
@@ -8883,6 +8893,40 @@ public class MainActivity extends Activity {
                 }
             });
         }
+        LinearLayout updBar = null;
+        if (updMeta != null) {
+            updBar = new LinearLayout(this);
+            updBar.setOrientation(LinearLayout.HORIZONTAL);
+            updBar.setGravity(Gravity.CENTER_VERTICAL);
+            updBar.setPadding(dp(12), dp(9), dp(12), dp(9));
+            updBar.setBackground(ripple(dark ? 0x33AEC6FF : 0xFFE8EEFF, R_SMALL));
+            int upFg = ACCENT;
+            updBar.addView(icon(R.drawable.ic_chevron_down, upFg, 15),
+                    new LinearLayout.LayoutParams(dp(16), dp(16)));
+            TextView updTv = tv("发现新版本 " + updName, FS_CAPTION, upFg, true);
+            updTv.setPadding(dp(8), 0, 0, 0);
+            updTv.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            updBar.addView(updTv);
+            TextView updGo = tv("更新", FS_CAPTION, upFg, true);
+            updGo.setPadding(dp(10), dp(4), dp(10), dp(4));
+            updGo.setBackground(ripple(0x22FFFFFF, R_SMALL));
+            updGo.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    if (updMeta != null) UpdateChecker.startDownload(MainActivity.this, updMeta);
+                }
+            });
+            updBar.addView(updGo);
+            ImageView updClose = icon(R.drawable.ic_close, upFg, 14);
+            updClose.setPadding(dp(6), 0, 0, 0);
+            updClose.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    getSharedPreferences(UpdateChecker.PREF, MODE_PRIVATE).edit().putInt("ignored", updCode).apply();
+                    updMeta = null;
+                    render();
+                }
+            });
+            updBar.addView(updClose);
+        }
         col.addView(c1);
         refreshStatus();
 
@@ -9465,6 +9509,13 @@ public class MainActivity extends Activity {
             barLp.bottomMargin = dp(10);
             permBar.setLayoutParams(barLp);
             col.addView(permBar);   // 权限提示条
+        }
+        if (updBar != null) {
+            LinearLayout.LayoutParams updLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            updLp.bottomMargin = dp(10);
+            updBar.setLayoutParams(updLp);
+            col.addView(updBar);   // 更新提示条
         }
         col.addView(c1);     // 主卡：总开关 + 倒计时
         col.addView(c2);     // 节奏

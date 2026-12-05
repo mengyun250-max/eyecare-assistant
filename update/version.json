@@ -1,14 +1,15 @@
 {
-  "code": 708,
-  "name": "2.13.302",
+  "code": 709,
+  "name": "2.13.303",
   "size": 357718,
-  "sha256": "2d0b7adeb60d5d55cd3c6f4f4c451a3eda146b00b0375e6ea924e9a69d5d86a5",
+  "sha256": "f8f59a6e94d9109440bc27b809ca2e2d9d5aeda0354b6fc22b695af837e00d30",
   "notes": [
-    "背景模式“当前”更名为“固定”，提示改为“当前背景：固定”"
+    "更新提醒改为页面顶部的轻提示，不再弹窗",
+    "点「更新」直接下载，点右侧 × 忽略此版本"
   ],
   "apk": [
-    "https://cdn.jsdelivr.net/gh/mengyun250-max/eyecare-assistant@main/update/eye_care_usage_708.apk",
-    "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_708.apk",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_708.apk"
+    "https://cdn.jsdelivr.net/gh/mengyun250-max/eyecare-assistant@main/update/eye_care_usage_709.apk",
+    "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_709.apk",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_709.apk"
   ]
 }
