@@ -9489,6 +9489,16 @@ public class MainActivity extends Activity {
             }));
             cAdv.addView(hd);
 
+            cAdv.addView(divider());
+            TextView chk = tv("检查更新", FS_CARD, TITLE, true);
+            chk.setPadding(0, dp(12), 0, dp(12));
+            chk.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    try { UpdateChecker.check(MainActivity.this, true); } catch (Throwable ignored) { }
+                }
+            });
+            cAdv.addView(chk);
+
         }
 
         if (jumpToPerm) {
