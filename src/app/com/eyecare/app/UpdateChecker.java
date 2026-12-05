@@ -3,13 +3,16 @@ package com.eyecare.app;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DownloadManager;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
+import android.database.Cursor;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Environment;
@@ -168,11 +171,52 @@ final class UpdateChecker {
             req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
             req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName);
             downloadId = dm.enqueue(req);
+            a.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit()
+                    .putLong("downloadId", downloadId).apply();
             showProgress(a, m);
         } catch (Throwable t) {
             apkIndex[0]++;
             startDownload(a, m);
         }
+    }
+
+    /** 安装完成后静默清掉下载的 APK（只处理本应用的替换广播）。 */
+    static void cleanupAfterInstall(final Context c) {
+        cleanupNow(c);
+        try {
+            IntentFilter f = new IntentFilter(Intent.ACTION_PACKAGE_REPLACED);
+            f.addDataScheme("package");
+            c.registerReceiver(new BroadcastReceiver() {
+                @Override public void onReceive(Context ctx, Intent i) {
+                    try {
+                        Uri d = i.getData();
+                        if (d == null || !c.getPackageName().equals(d.getSchemeSpecificPart())) return;
+                        cleanupNow(c);
+                    } catch (Throwable ignored) { }
+                }
+            }, f);
+        } catch (Throwable ignored) { }
+    }
+
+    private static void cleanupNow(Context c) {
+        try {
+            DownloadManager dm = (DownloadManager) c.getSystemService(Context.DOWNLOAD_SERVICE);
+            if (dm == null) return;
+            long id = c.getSharedPreferences(PREF, Context.MODE_PRIVATE).getLong("downloadId", 0L);
+            if (id != 0L) dm.remove(id);
+            DownloadManager.Query q = new DownloadManager.Query()
+                    .setFilterByStatus(DownloadManager.STATUS_SUCCESSFUL);
+            Cursor cu = dm.query(q);
+            if (cu != null) {
+                int idc = cu.getColumnIndex(DownloadManager.COLUMN_ID);
+                int tc = cu.getColumnIndex(DownloadManager.COLUMN_TITLE);
+                while (cu.moveToNext()) {
+                    if ("护眼助手更新".equals(cu.getString(tc))) dm.remove(cu.getLong(idc));
+                }
+                cu.close();
+            }
+            c.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().remove("downloadId").apply();
+        } catch (Throwable ignored) { }
     }
 
     private static void showProgress(final Activity a, final JSONObject m) {

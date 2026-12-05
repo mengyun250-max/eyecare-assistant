@@ -268,6 +268,7 @@ public class MainActivity extends Activity {
         render();
         maybeAskNotificationPermission();
         maybeCheckUpdate();
+        UpdateChecker.cleanupAfterInstall(this);
         handleAction(getIntent());
         if (b != null) {
             edWantPanel = b.getBoolean("edPanel", false);
