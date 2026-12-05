@@ -9237,7 +9237,7 @@ public class MainActivity extends Activity {
                         0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
                 aRow.addView(aLbl);
                 String[] autos = {"", "seq", "random"};
-                String[] autoNames = {"不切换", "顺序", "随机"};
+                String[] autoNames = {"固定", "顺序", "随机"};
                 for (int i = 0; i < autos.length; i++) {
                     final String mode = autos[i];
                     boolean on = mode.equals(curAuto);
@@ -11407,7 +11407,7 @@ public class MainActivity extends Activity {
             } else if ("random".equals(auto)) {
                 v = "随机";
             } else {
-                v = "当前";
+                v = "固定";
             }
             hint.setText("当前背景：" + v);
         }
