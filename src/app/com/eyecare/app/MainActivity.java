@@ -9615,13 +9615,13 @@ public class MainActivity extends Activity {
             editBtn.setText(selecting[0] ? "完成" : "编辑");
             editBtn.setVisibility(selecting[0] || !files.isEmpty() ? View.VISIBLE : View.GONE);
             title.setText(selecting[0] ? "已选 " + picked.size() + " 张" : "提醒页背景");
-            hint.setText(selecting[0] ? "点图片勾选，可批量删除" : "点图片切换；长按拖动排序");
+            hint.setText(selecting[0] ? "点图片勾选，可批量删除" : (files.isEmpty() ? "还没有背景图，添加一张" : "点图片切换；长按拖动排序"));
 
             LinearLayout grid = new LinearLayout(this);
             grid.setOrientation(LinearLayout.VERTICAL);
             grid.setPadding(0, dp(FS_TINY), 0, 0);
             final boolean sel = selecting[0];
-            int cells = files.size() + (sel ? 0 : 2);
+            int cells = files.size() + (sel ? 0 : 1);
             for (int start = 0; start < cells; start += 4) {
                 LinearLayout line = new LinearLayout(this);
                 line.setOrientation(LinearLayout.HORIZONTAL);
@@ -9632,25 +9632,7 @@ public class MainActivity extends Activity {
                     if (idx >= cells) break;
                     LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(cellPx, cellPx);
                     if (col > 0) clp.leftMargin = dp(6);
-                    if (!sel && idx == 0) {
-                        FrameLayout cell = squareCell();
-                        cell.setLayoutParams(clp);
-                        GradientDrawable d = new GradientDrawable();
-                        d.setCornerRadius(dp(8));
-                        d.setColor(0);
-                        d.setStroke(Math.max(1, dp(curImg ? 1f : 1.5f)), curImg ? DIVIDER : ACCENT);
-                        cell.setBackground(d);
-                        TextView t = tv("默认", 12f, curImg ? BODY : ACCENT, !curImg);
-                        t.setGravity(Gravity.CENTER);
-                        cell.addView(t, new FrameLayout.LayoutParams(-1, -1));
-                        if (!curImg) addPreviewTick(cell);
-                        cell.setOnClickListener(v -> {
-                            if (selecting[0]) return;
-                            put("breakBg", "");
-                            build[0].run();
-                        });
-                        line.addView(cell);
-                    } else if (!sel && idx == cells - 1) {
+                    if (!sel && idx == cells - 1) {
                         FrameLayout cell = squareCell();
                         cell.setLayoutParams(clp);
                         GradientDrawable d = new GradientDrawable();
@@ -9667,7 +9649,7 @@ public class MainActivity extends Activity {
                         });
                         line.addView(cell);
                     } else {
-                        int fi = sel ? idx : idx - 1;
+                        int fi = sel ? idx : idx;
                         final java.io.File f = files.get(fi);
                         final String name = f.getName();
                         FrameLayout cell = squareCell();
@@ -11284,7 +11266,7 @@ public class MainActivity extends Activity {
         if (isCard) {
             // 卡片模式：页面自身就是那一圈外框（SOFT 底 + 1dp 描边），这里不再加内框，
             // 只居中放「默认」两个字。
-            TextView label = tv("默认", 15.0f, dark ? 0xCCFFFFFF : 0x8C000000, false);
+            TextView label = tv("无背景", 15.0f, dark ? 0xCCFFFFFF : 0x8C000000, false);
             box.addView(label, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         } else {
             GradientDrawable bgd = new GradientDrawable();
@@ -11297,7 +11279,7 @@ public class MainActivity extends Activity {
             textLayer.setImageBitmap(previewTextBitmap(cfg, w, h, !dark));
             box.addView(textLayer, new FrameLayout.LayoutParams(-1, -1));
 
-            TextView badge = tv("默认", 11.0f, -1, false);
+            TextView badge = tv("无背景", 11.0f, -1, false);
             badge.setPadding(dp(6.0f), dp(2.0f), dp(6.0f), dp(2.0f));
             badge.setBackground(bg(dark ? 0x40FFFFFF : 0x66000000, 10.0f));
             FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(-2, -2);
@@ -11412,8 +11394,10 @@ public class MainActivity extends Activity {
             if (hint == null) return;
             String auto = Config.load(MainActivity.this, null).bgAuto;
             String v;
-            if ("seq".equals(auto)) {
-                v = "顺序 · 第 " + (applied + 1) + " 张";
+            if (!hasPhotos) {
+                v = "无背景";
+            } else if ("seq".equals(auto)) {
+                v = "顺序，第 " + applied + " 张";
             } else if ("random".equals(auto)) {
                 v = "随机";
             } else {

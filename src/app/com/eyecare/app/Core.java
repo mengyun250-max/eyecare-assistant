@@ -32,7 +32,7 @@ class Config {
     boolean mediaCompatAck = false; // 是否已经看过兼容模式的风险确认
     boolean keepAlive = true;
     boolean hideRecent = false;   // 不在最近任务列表里显示
-    String breakBg = "";          // 提醒页背景："" 默认背景 | "img" 用图片
+    String breakBg = "";          // 提醒页背景："" 无背景 | "img" 用图片
     String bgAuto = "";           // 图片切换方式："" 固定 | "seq" 顺序 | "random" 随机
     String bgCurrent = "";        // 固定模式下选中的图片文件名
     String bgFit = "cover";       // 填充方式：cover 填充 | fit 适应 | stretch 拉伸 | center 居中
