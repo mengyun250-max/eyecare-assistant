@@ -59,3 +59,7 @@ python3 build_orig.py \
 ## 免责声明
 
 本项目用于个人护眼提醒。休息提醒不构成医疗建议；长时间用眼请遵医嘱。
+
+## 开源协议
+
+本项目使用 MIT License，详见 [LICENSE](LICENSE)。
