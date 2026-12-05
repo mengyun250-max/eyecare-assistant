@@ -53,6 +53,7 @@ import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.DragEvent;
 import android.view.Gravity;
+import android.view.GestureDetector;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -3602,71 +3603,11 @@ public class MainActivity extends Activity {
         topBar.addView(leftCluster, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        final java.util.List<java.io.File> allBg = BgStore.list(this);
-        final int[] bgPos = {0};
-        for (int i = 0; i < allBg.size(); i++) {
-            if (allBg.get(i).getName().equals(edBg)) { bgPos[0] = i; break; }
-        }
-        LinearLayout navPill = new LinearLayout(this);
-        navPill.setOrientation(LinearLayout.HORIZONTAL);
-        navPill.setGravity(Gravity.CENTER_VERTICAL);
-        navPill.setBackground(roundBg(glass, 16));
-        navPill.setPadding(dp(6), 0, dp(6), 0);
-        LinearLayout.LayoutParams navPillLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, capH);
-        navPill.setLayoutParams(navPillLp);
-        if (!Config.SOLID.equals(edBg) && allBg.size() > 1) {
-            final TextView prevBg = tv("‹", FS_HERO, 0xFFFFFFFF, true);
-            prevBg.setGravity(Gravity.CENTER);
-            prevBg.setPadding(dp(8), 0, dp(8), 0);
-            final TextView nameTv = tv((bgPos[0] + 1) + " / " + allBg.size(),
-                    FS_DIAG, 0xFFFFFFFF, true);
-            nameTv.setPadding(dp(4), 0, dp(6), 0);
-            edBgNameTv = nameTv;
-            final TextView nextBg = tv("›", FS_HERO, 0xFFFFFFFF, true);
-            nextBg.setGravity(Gravity.CENTER);
-            nextBg.setPadding(dp(8), 0, dp(8), 0);
-            View.OnClickListener switchBg = new View.OnClickListener() {
-                @Override public void onClick(View v) {
-                    int to = bgPos[0] + (v == prevBg ? -1 : 1);
-                    if (to < 0 || to >= allBg.size()) return;
-                    // 原地换层：不关页、不重开、**不动窗口方向**。
-                    // 旧实现是「关页 → onHide 把方向钉回竖屏 → 重开又钉回横屏」，
-                    // 于是横屏换图会先转成竖屏再转回来，中间还会露一帧主页、背景被拉伸。
-                    done[0] = false;     // 新图是独立事务，退出时按它自己的改动决定
-                    bgPos[0] = to;
-                    switchEditorBg(allBg.get(to).getName());
-                }
-            };
-            prevBg.setOnClickListener(switchBg);
-            nextBg.setOnClickListener(switchBg);
-            // 整颗胶囊都可点：点中间的文字 = 下一张，避免"看着能点、按了没反应"
-            nameTv.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) {
-                    int to = bgPos[0] + 1;
-                    if (to >= allBg.size()) return;
-                    done[0] = false;
-                    bgPos[0] = to;
-                    switchEditorBg(allBg.get(to).getName());
-                }
-            });
-            navPill.setClickable(true);      // 胶囊空白处吃掉事件，别穿透到画布触发"取消选中"
-            navPill.addView(prevBg);
-            navPill.addView(nameTv);
-            navPill.addView(nextBg);
-        } else {
-            navPill.setPadding(dp(14), 0, dp(14), 0);
-            navPill.addView(tv(Config.SOLID.equals(edBg) ? "纯色底" : "独立排版",
-                    FS_CAPTION, 0xCCFFFFFF, false));
-        }
         LinearLayout navWrap = new LinearLayout(this);
         navWrap.setOrientation(LinearLayout.HORIZONTAL);
-        // 竖屏居中；横屏靠右（紧挨 ✓ 完成）。横屏屏高很矮，数字的默认位置就在中线上，
-        // 中间这组胶囊固定在正中必然把它压住 —— 挪到右边，中线整条让出来。
+        // 竖屏居中；横屏靠右（紧挨 ✓ 完成）。
         navWrap.setGravity(land0 ? Gravity.END : Gravity.CENTER);
         edNavWrap = navWrap;
-        edNavPill = navPill;
-        navWrap.addView(navPill);
         // 画布方向：竖屏 / 横屏 各存一套排版。点一下切到另一套继续编辑，
         // 两套互不影响；换方向时先把当前这套提交（等价于点「完成」）。
         TextView btnOrient = tv(edLand ? "横屏" : "竖屏", FS_MICRO, 0xFFFFFFFF, true);
@@ -9144,9 +9085,15 @@ public class MainActivity extends Activity {
 
             // 舞台：相册式轮播，主图居中、左右露出相邻图；滑动落定后切换当前背景
             LinearLayout.LayoutParams stageLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(168));
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(isLandscape() ? 120 : 168));
             stageLp.topMargin = dp(12);
-            c9.addView(new PreviewCarousel(cfg, bgList, curName).build(), stageLp);
+            final TextView hint = tv("", 12.0f, BODY, false);
+            hint.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            hintLp.topMargin = dp(8);
+            c9.addView(new PreviewCarousel(cfg, bgList, curName, hint).build(), stageLp);
+            c9.addView(hint, hintLp);
 
             // 两个动作等宽并排：短词不再被拉成通栏
             LinearLayout acts = new LinearLayout(this);
@@ -11135,7 +11082,7 @@ public class MainActivity extends Activity {
     private FrameLayout reminderPreview(Config cfg, String bg, String bgName) {
         FrameLayout box = new FrameLayout(this);
         boolean isCard = "card".equals(cfg.uiStyle);
-        int maxH = dp(154);
+        int maxH = dp(isLandscape() ? 110 : 154);
         int maxW = Math.min(dp(272), Math.max(dp(120), Ui.wPx(this) - Ui.gutter(this) * 2 - dp(56)));
         boolean hasImg = "img".equals(bg) && bgName != null && !bgName.isEmpty();
         java.io.File file = hasImg ? new java.io.File(BgStore.dir(this), bgName) : null;
@@ -11289,9 +11236,14 @@ public class MainActivity extends Activity {
         return textBmp;
     }
 
+    private boolean isLandscape() {
+        return getResources().getConfiguration().orientation
+                == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+    }
+
     /** 预览页尺寸（只探边界、不解码），与 reminderPreview 的取尺寸规则一致。 */
     private int[] previewSize(Config cfg, File file) {
-        int maxH = dp(154);
+        int maxH = dp(isLandscape() ? 110 : 154);
         int maxW = Math.min(dp(272), Math.max(dp(120), Ui.wPx(this) - Ui.gutter(this) * 2 - dp(56)));
         int w;
         int h;
@@ -11374,12 +11326,14 @@ public class MainActivity extends Activity {
         private final boolean hasPhotos;
         private int applied;
         private boolean defaultHidden;
+        private final TextView hint;
         private final Runnable snapR = new Runnable() {
             @Override public void run() { snapTo(nearest(), true); }
         };
 
-        PreviewCarousel(Config cfg, List<File> list, String curName) {
+        PreviewCarousel(Config cfg, List<File> list, String curName, TextView hint) {
             this.cfg = cfg;
+            this.hint = hint;
             names.add(null);
             for (int i = 0; i < list.size(); i++) names.add(list.get(i).getName());
             hasPhotos = !list.isEmpty();
@@ -11417,7 +11371,9 @@ public class MainActivity extends Activity {
             for (int i = 0; i < names.size(); i++) {
                 File f = i == 0 ? null : list.get(i - 1);
                 // 卡片模式下默认页跟随第一张照片的长宽，整页模式仍是 76:169
-                int[] sz = previewSize(cfg, i == 0 && !list.isEmpty() ? list.get(0) : f);
+                int[] sz = previewSize(cfg, i == 0 && applied > 0
+                        ? list.get(applied - 1)
+                        : (i == 0 && !list.isEmpty() ? list.get(0) : f));
                 FrameLayout page = new FrameLayout(MainActivity.this);
                 page.setClipChildren(false);
                 GradientDrawable pg = new GradientDrawable();
@@ -11429,14 +11385,6 @@ public class MainActivity extends Activity {
                 if (i < names.size() - 1) lp.rightMargin = gap;
                 row.addView(page, lp);
                 pages.add(page);
-                final int idx = i;
-                page.setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        // 点一下即进入：先把该页吸附居中并设为当前背景，再打开大图，不再要求“先点一下吸附、再点一下进入”
-                        snapTo(idx, true);
-                        if (idx > 0) openBgViewer(names.get(idx));
-                    }
-                });
             }
 
             // 条件显示：有照片且当前正在用照片时，默认页不进入轮播
@@ -11460,12 +11408,58 @@ public class MainActivity extends Activity {
             });
         }
 
+        private void updateHint() {
+            if (hint == null) return;
+            String auto = Config.load(MainActivity.this, null).bgAuto;
+            String v;
+            if ("seq".equals(auto)) {
+                v = "顺序 · 第 " + (applied + 1) + " 张";
+            } else if ("random".equals(auto)) {
+                v = "随机";
+            } else {
+                v = "当前";
+            }
+            hint.setText("当前背景：" + v);
+        }
+
         /** 首帧定位：测量前补左右留白，布局时直接滚到当前页，避免先显示占位块或第 0 页。 */
         private final class CarouselScroll extends HorizontalScrollView {
             private boolean paddingReady;
+            private final GestureDetector gd;
 
             CarouselScroll(android.content.Context c) {
                 super(c);
+                gd = new GestureDetector(c, new GestureDetector.SimpleOnGestureListener() {
+                    @Override public boolean onDown(android.view.MotionEvent e) {
+                        return true;
+                    }
+
+                    @Override public boolean onSingleTapUp(android.view.MotionEvent e) {
+                        if (!positioned) return false;
+                        int i = pageAt((int) (e.getX() + getScrollX()));
+                        if (i >= 0) {
+                            snapTo(i, true);
+                            if (i > 0) openBgViewer(names.get(i));
+                        }
+                        return true;
+                    }
+                });
+            }
+
+            @Override public boolean onTouchEvent(android.view.MotionEvent e) {
+                if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                    requestDisallowInterceptTouchEvent(true);
+                }
+                gd.onTouchEvent(e);
+                return super.onTouchEvent(e);
+            }
+
+            private int pageAt(int x) {
+                for (int i = 0; i < pages.size(); i++) {
+                    FrameLayout p = pages.get(i);
+                    if (x >= p.getLeft() && x < p.getRight()) return i;
+                }
+                return -1;
             }
 
             @Override protected void onMeasure(int wSpec, int hSpec) {
@@ -11491,6 +11485,7 @@ public class MainActivity extends Activity {
 
         FrameLayout build() {
             ensureWindow(applied);
+            updateHint();
             hsv.post(new Runnable() {
                 @Override public void run() {
                     if (!positioned && hsv.getWidth() > 0) {
@@ -11574,6 +11569,7 @@ public class MainActivity extends Activity {
                     });
                 }
             }
+            updateHint();
         }
 
         /** 隐藏默认页并把宽度归零，让居中/吸附按剩余页重新计算。 */
@@ -11624,7 +11620,8 @@ public class MainActivity extends Activity {
                         LinearLayout.LayoutParams plp = (LinearLayout.LayoutParams) p.getLayoutParams();
                         pv = defaultBgPreview(cfg, plp.width, plp.height);
                     } else {
-                        pv = defaultBgPreview(cfg, Math.round(dp(154) * 76.0f / 169.0f), dp(154));
+                        int mh = dp(isLandscape() ? 110 : 154);
+                        pv = defaultBgPreview(cfg, Math.round(mh * 76.0f / 169.0f), mh);
                     }
                 } else {
                     pv = reminderPreview(cfg, "", "");
