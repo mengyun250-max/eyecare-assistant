@@ -177,9 +177,7 @@ class A11yKeeper {
                     .setContentIntent(pi)
                     .setAutoCancel(true)
                     .setOnlyAlertOnce(true);
-            nm.notify(NOTI_ID, b.build());
             sp.edit().putLong("notifiedAt", now).apply();
-            Log.i(TAG, "posted fix card");
         } catch (Throwable t) {
             Log.w(TAG, "notify", t);
         }

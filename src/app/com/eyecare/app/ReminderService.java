@@ -173,20 +173,6 @@ public class ReminderService extends android.app.Service {
         if (com.eyecare.app.A11yKeeper.hasPerm(applicationContext) && com.eyecare.app.A11yKeeper.switchOn(applicationContext)) {
             this.a11yPrompted = false;
             com.eyecare.app.A11yKeeper.tickAsync(applicationContext);
-            return;
-        }
-        if (this.a11yPrompted) {
-            return;
-        }
-        this.a11yPrompted = true;
-        try {
-            android.app.PendingIntent activity = android.app.PendingIntent.getActivity(this, 9, com.eyecare.app.Permissions.jump(this, "a11y"), 201326592);
-            android.app.Notification.Builder builder = new android.app.Notification.Builder(this, CH);
-            builder.setSmallIcon(com.eyecare.app.R.drawable.ic_timer).setContentTitle("无障碍被系统关掉了").setContentText("点这里重新开启").setContentIntent(activity).setAutoCancel(true).setOnlyAlertOnce(true);
-            ((android.app.NotificationManager) getSystemService("notification")).notify(2404, builder.build());
-            android.util.Log.i(TAG, "a11y prompt posted");
-        } catch (java.lang.Throwable th) {
-            android.util.Log.w(TAG, "a11y prompt", th);
         }
     }
 

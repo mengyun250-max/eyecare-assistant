@@ -1,16 +1,15 @@
 {
-  "code": 711,
-  "name": "2.13.305",
+  "code": 712,
+  "name": "2.13.306",
   "size": 365910,
-  "sha256": "b6b653753a72f9332cc7b1f76bbfc9f39d9d10f5a75576a0a57efd6e7fde1362",
+  "sha256": "62f698316fc19bf97f50f9512229468880ce19aef255d9e5e680440fdea3b0ef",
   "notes": [
-    "切换为正式 release 签名",
-    "权限设置里新增“检查更新”，可手动触发",
-    "更新安装完成后自动清理下载包"
+    "去掉无障碍被系统关掉时的通知弹窗（应用内提示仍在）",
+    "版本 712，正式 release 签名"
   ],
   "apk": [
-    "https://cdn.jsdelivr.net/gh/mengyun250-max/eyecare-assistant@main/update/eye_care_usage_711.apk",
-    "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_711.apk",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_711.apk"
+    "https://cdn.jsdelivr.net/gh/mengyun250-max/eyecare-assistant@main/update/eye_care_usage_712.apk",
+    "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_712.apk",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_712.apk"
   ]
 }
