@@ -196,6 +196,11 @@ public class MainActivity extends Activity {
         col.setPadding(b[0] + side, b[1] + dp(12), b[2] + side, b[3] + dp(20));
     }
 
+    /** 启动后静默检查更新；失败不打扰。 */
+    private void maybeCheckUpdate() {
+        try { UpdateChecker.check(this, false); } catch (Throwable ignored) { }
+    }
+
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         Dbg.install(getApplicationContext());   // 进程级崩溃兜底：写 crash.log，再交给系统
@@ -252,6 +257,7 @@ public class MainActivity extends Activity {
         }
         render();
         maybeAskNotificationPermission();
+        maybeCheckUpdate();
         handleAction(getIntent());
         if (b != null) {
             edWantPanel = b.getBoolean("edPanel", false);

@@ -1,0 +1,16 @@
+{
+  "code": 707,
+  "name": "2.13.301",
+  "size": 357718,
+  "sha256": "e3eb6ef524614ea798f5b8032c844f8944b0133192ecf69543fa48932cf7643b",
+  "notes": [
+    "新增应用内更新：发现新版本时可直接下载安装",
+    "提醒页预览轮播：调整显示展开/收起不再跳图",
+    "轮播提示与点击手势优化，删除默认背景概念"
+  ],
+  "apk": [
+    "https://cdn.jsdelivr.net/gh/mengyun250-max/eyecare-assistant@main/update/eye_care_usage_707.apk",
+    "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_707.apk",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_707.apk"
+  ]
+}

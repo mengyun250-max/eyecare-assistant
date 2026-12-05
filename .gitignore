@@ -6,6 +6,7 @@ keys/
 src33/
 src/sources/
 *.apk
+!update/*.apk
 *.log
 
 # --- 仓库发布范围 ---
