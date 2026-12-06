@@ -224,40 +224,52 @@ final class UpdateChecker {
     }
 
     private static void showProgress(final Activity a, final JSONObject m) {
-        LinearLayout box = new LinearLayout(a);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(a, 20), dp(a, 16), dp(a, 20), dp(a, 14));
-        TextView title = tv(a, "下载更新", 17f, title(a), true);
-        final TextView msg = tv(a, "准备下载…", 12f, body(a), false);
-        msg.setPadding(0, dp(a, 6), 0, dp(a, 10));
-        ProgressBar bar = new ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal);
-        bar.setMax(1000);
-        bar.setIndeterminate(true);
-        try {
-            bar.setProgressTintList(android.content.res.ColorStateList.valueOf(accent(a)));
-            bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(track(a)));
-        } catch (Throwable ignored) { }
-        box.addView(title);
-        box.addView(msg);
-        box.addView(bar, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(a, 6)));
-        AlertDialog d = new AlertDialog.Builder(a).setView(box).setCancelable(false)
-                .setNegativeButton("取消下载", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface dialog, int which) {
-                        cancelDownload(a);
+        pollProgressLite(a, m);
+    }
+
+    private static void pollProgressLite(final Activity a, final JSONObject m) {
+        H.postDelayed(new Runnable() {
+            @Override public void run() {
+                DownloadManager dm = (DownloadManager) a.getSystemService(Context.DOWNLOAD_SERVICE);
+                if (dm == null) return;
+                android.database.Cursor c = null;
+                try {
+                    c = dm.query(new DownloadManager.Query().setFilterById(downloadId));
+                    if (c != null && c.moveToFirst()) {
+                        int status = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+                        long done = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
+                        long total = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
+                        if (status == DownloadManager.STATUS_SUCCESSFUL) {
+                            if (a instanceof MainActivity) ((MainActivity) a).hideUpdateProgress();
+                            verifyAndInstall(a, m, downloadId);
+                            return;
+                        }
+                        if (status == DownloadManager.STATUS_FAILED) {
+                            if (a instanceof MainActivity) ((MainActivity) a).hideUpdateProgress();
+                            apkIndex[0]++;
+                            startDownload(a, m);
+                            return;
+                        }
+                        int pct = total > 0 ? (int) (done * 100L / total) : -1;
+                        if (a instanceof MainActivity) ((MainActivity) a).showUpdateProgress(pct, pct < 0 ? "正在下载…" : "正在下载… " + pct + "%");
+                        H.postDelayed(this, 500);
+                    } else {
+                        H.postDelayed(this, 500);
                     }
-                }).create();
-        d.setCanceledOnTouchOutside(false);
-        d.show();
-        progressDlg = d;
-        pollProgress(a, m, bar, msg);
+                } catch (Throwable ignored) {
+                    H.postDelayed(this, 500);
+                } finally {
+                    if (c != null) c.close();
+                }
+            }
+        }, 500);
     }
 
     private static void pollProgress(final Activity a, final JSONObject m,
                                      final ProgressBar bar, final TextView msg) {
         H.postDelayed(new Runnable() {
             @Override public void run() {
-                if (progressDlg == null) return;
+                if (progressDlg == null && !(a instanceof MainActivity)) return;
                 DownloadManager dm = (DownloadManager) a.getSystemService(Context.DOWNLOAD_SERVICE);
                 if (dm == null) {
                     progressDlg = null;
@@ -273,12 +285,14 @@ final class UpdateChecker {
                         long total = c.getLong(c.getColumnIndexOrThrow(
                                 DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
                         if (status == DownloadManager.STATUS_SUCCESSFUL) {
+                            if (a instanceof MainActivity) ((MainActivity) a).hideUpdateProgress();
                             dismiss(progressDlg);
                             progressDlg = null;
                             verifyAndInstall(a, m, downloadId);
                             return;
                         }
                         if (status == DownloadManager.STATUS_FAILED) {
+                            if (a instanceof MainActivity) ((MainActivity) a).hideUpdateProgress();
                             dismiss(progressDlg);
                             progressDlg = null;
                             apkIndex[0]++;
@@ -287,10 +301,12 @@ final class UpdateChecker {
                         }
                         if (total > 0) {
                             int p = (int) (done * 1000L / total);
+                            if (a instanceof MainActivity) ((MainActivity) a).showUpdateProgress(p / 10, "正在下载… " + (p / 10) + "%");
                             bar.setIndeterminate(false);
                             bar.setProgress(p);
                             msg.setText("正在下载… " + (p / 10) + "%");
                         } else {
+                            if (a instanceof MainActivity) ((MainActivity) a).showUpdateProgress(-1, "正在下载…");
                             msg.setText("正在下载…");
                         }
                     }
@@ -416,7 +432,7 @@ final class UpdateChecker {
         return out;
     }
 
-    private static void cancelDownload(Activity a) {
+    static void cancelDownload(Activity a) {
         try {
             DownloadManager dm = (DownloadManager) a.getSystemService(Context.DOWNLOAD_SERVICE);
             if (dm != null) dm.remove(downloadId);

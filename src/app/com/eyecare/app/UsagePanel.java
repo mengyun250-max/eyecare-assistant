@@ -2,6 +2,7 @@ package com.eyecare.app;
 
 import android.animation.ValueAnimator;
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.pm.PackageManager;
@@ -14,10 +15,13 @@ import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.View;
+import android.view.Window;
+import android.view.WindowManager;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -854,27 +858,71 @@ public final class UsagePanel extends FrameLayout {
 
     private void showDateMenu() {
         final long today = startOfDay(System.currentTimeMillis());
-        List<String> items = new ArrayList<String>();
+        final List<String> items = new ArrayList<String>();
+        final List<Integer> modes = new ArrayList<Integer>();
         items.add("今天");
+        modes.add(Integer.valueOf(MODE_TODAY));
         items.add("昨天");
+        modes.add(Integer.valueOf(MODE_YESTERDAY));
         items.add("过去7天");
+        modes.add(Integer.valueOf(MODE_7));
         int extra = availDays > 0 ? availDays : UsageEngine.MAX_DAYS;
         if (extra > 7) {
             items.add(extra >= UsageEngine.MAX_DAYS
                     ? "过去" + UsageEngine.MAX_DAYS + "天" : "过去" + extra + "天");
+            modes.add(Integer.valueOf(MODE_28));
         }
-        new AlertDialog.Builder(getContext())
-                .setTitle("显示时间")
-                .setItems(items.toArray(new String[items.size()]), new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int which) {
-                        if (which == 0) { mode = MODE_TODAY; anchorDay = today; }
-                        else if (which == 1) { mode = MODE_YESTERDAY; anchorDay = addDays(today, -1); }
-                        else if (which == 2) { mode = MODE_7; anchorDay = today; }
-                        else { mode = MODE_28; anchorDay = today; }
-                        refresh();
-                    }
-                })
-                .show();
+        final Dialog d = new Dialog(getContext());
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout card = new LinearLayout(getContext());
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(round(cardColor, 16));
+        card.setPadding(dp(16), dp(14), dp(16), dp(8));
+        TextView title = text("显示时间", 17, titleColor, true);
+        title.setPadding(0, 0, 0, dp(6));
+        card.addView(title);
+        for (int i = 0; i < items.size(); i++) {
+            final int target = modes.get(i).intValue();
+            LinearLayout row = new LinearLayout(getContext());
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            TextView label = text(items.get(i), 14, bodyColor, false);
+            label.setLayoutParams(new LinearLayout.LayoutParams(0, WC, 1.0f));
+            row.addView(label);
+            TextView mark = text(mode == target ? "✓" : "", 14, accentColor, false);
+            mark.setGravity(Gravity.CENTER);
+            row.addView(mark, new LinearLayout.LayoutParams(dp(24), dp(44)));
+            row.setMinimumHeight(dp(44));
+            row.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    if (target == MODE_TODAY) { mode = MODE_TODAY; anchorDay = today; }
+                    else if (target == MODE_YESTERDAY) { mode = MODE_YESTERDAY; anchorDay = addDays(today, -1); }
+                    else if (target == MODE_7) { mode = MODE_7; anchorDay = today; }
+                    else { mode = MODE_28; anchorDay = today; }
+                    refresh();
+                    d.dismiss();
+                }
+            });
+            card.addView(row, new LinearLayout.LayoutParams(MP, dp(44)));
+            if (i != items.size() - 1) {
+                View div = new View(getContext());
+                div.setBackgroundColor(dividerColor);
+                LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(MP, Math.max(1, dp(0.6f)));
+                dl.topMargin = dp(2);
+                dl.bottomMargin = dp(2);
+                card.addView(div, dl);
+            }
+        }
+        d.setContentView(card);
+        Window w = d.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new ColorDrawable(0));
+            w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            w.setDimAmount(0.32f);
+            w.setLayout(dp(300), WC);
+            w.setGravity(Gravity.CENTER);
+        }
+        d.show();
     }
 
     private void renderApps(UsageEngine.DayUse day, Map<String, Drawable> icons) {

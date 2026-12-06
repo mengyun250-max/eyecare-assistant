@@ -222,22 +222,149 @@ public class MainActivity extends Activity {
             sb.append("是否现在下载并安装？");
             final org.json.JSONObject meta = m;
             final int c = code;
-            new android.app.AlertDialog.Builder(this)
-                    .setTitle("发现新版本 " + m.optString("name", String.valueOf(code)))
-                    .setMessage(sb.toString().trim())
-                    .setPositiveButton("更新", new android.content.DialogInterface.OnClickListener() {
-                        @Override public void onClick(android.content.DialogInterface d, int w) {
-                            UpdateChecker.startDownload(MainActivity.this, meta);
-                        }
-                    })
-                    .setNegativeButton("稍后", null)
-                    .setNeutralButton("忽略此版本", new android.content.DialogInterface.OnClickListener() {
-                        @Override public void onClick(android.content.DialogInterface d, int w) {
+            showAppDialog("发现新版本 " + m.optString("name", String.valueOf(code)), sb.toString().trim(),
+                    "忽略此版本", new Runnable() {
+                        @Override public void run() {
                             getSharedPreferences("update", 0).edit().putInt("ignored", c).apply();
                         }
-                    })
-                    .show();
+                    }, "稍后", "更新", new Runnable() {
+                        @Override public void run() {
+                            UpdateChecker.startDownload(MainActivity.this, meta);
+                        }
+                    });
         } catch (Throwable ignored) { }
+    }
+
+
+    private FrameLayout updProgressFrame;
+    private android.widget.ProgressBar updProgressBar;
+    private TextView updProgressMsg;
+
+    void showUpdateProgress(int percent, String status) {
+        if (updProgressFrame == null) {
+            FrameLayout frame = new FrameLayout(this);
+            frame.setBackgroundColor(SCRIM);
+            LinearLayout box = new LinearLayout(this);
+            box.setOrientation(1);
+            box.setPadding(dp(20.0f), dp(18.0f), dp(20.0f), dp(14.0f));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(dp(24.0f));
+            bg.setColor(this.CARD);
+            bg.setStroke(dp(1.0f), this.dark ? 536870911 : 335544320);
+            box.setBackground(bg);
+            frame.addView(box, new FrameLayout.LayoutParams(Ui.dialogW(this, 0.9f, 460.0f), -2, 17));
+            box.addView(tv("正在下载更新", 17.0f, this.TITLE, true));
+            updProgressMsg = tv(status == null ? "准备下载…" : status, 12.0f, this.BODY, false);
+            updProgressMsg.setPadding(0, dp(8.0f), 0, dp(8.0f));
+            box.addView(updProgressMsg);
+            updProgressBar = new android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+            updProgressBar.setMax(1000);
+            try {
+                updProgressBar.setProgressTintList(android.content.res.ColorStateList.valueOf(this.ACCENT));
+                updProgressBar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(this.TRACK));
+            } catch (Throwable ignored) { }
+            box.addView(updProgressBar, new LinearLayout.LayoutParams(-1, dp(6.0f)));
+            TextView cancel = tv("取消下载", 14.0f, this.BODY, false);
+            cancel.setGravity(17);
+            cancel.setMinHeight(dp(44.0f));
+            cancel.setBackground(ripple(this.SOFT, 12.0f));
+            cancel.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    try { UpdateChecker.cancelDownload(MainActivity.this); } catch (Throwable ignored) { }
+                }
+            });
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, dp(44.0f));
+            clp.topMargin = dp(14.0f);
+            box.addView(cancel, clp);
+            overlayShowPage(frame, false, null, "update-progress");
+            updProgressFrame = frame;
+        }
+        if (updProgressBar != null) {
+            if (percent < 0) {
+                updProgressBar.setIndeterminate(true);
+            } else {
+                updProgressBar.setIndeterminate(false);
+                updProgressBar.setProgress(percent * 10);
+            }
+        }
+        if (updProgressMsg != null && status != null) updProgressMsg.setText(status);
+    }
+
+    void hideUpdateProgress() {
+        if (updProgressFrame != null) {
+            updProgressFrame = null;
+            updProgressBar = null;
+            updProgressMsg = null;
+            try { overlayCloseTop(); } catch (Throwable ignored) { }
+        }
+    }
+
+    void showAppDialog(String title, String message, String negative, final Runnable onNegative,
+                       String neutral, String positive, final Runnable onPositive) {
+        FrameLayout frame = new FrameLayout(this);
+        frame.setBackgroundColor(SCRIM);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(1);
+        box.setPadding(dp(20.0f), dp(18.0f), dp(20.0f), dp(14.0f));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(24.0f));
+        bg.setColor(this.CARD);
+        bg.setStroke(dp(1.0f), this.dark ? 536870911 : 335544320);
+        box.setBackground(bg);
+        frame.addView(box, new FrameLayout.LayoutParams(Ui.dialogW(this, 0.9f, 460.0f), -2, 17));
+        box.addView(tv(title, 17.0f, this.TITLE, true));
+        if (message != null && message.length() > 0) {
+            TextView m = tv(message, 14.0f, BODY, false);
+            m.setLineSpacing(dp(5.0f), 1.0f);
+            m.setPadding(0, dp(12.0f), 0, dp(4.0f));
+            box.addView(m);
+        }
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(0);
+        row.setGravity(17);
+        row.setPadding(0, dp(14.0f), 0, 0);
+        if (negative != null) {
+            TextView n = tv(negative, 14.0f, this.BODY, false);
+            n.setGravity(17);
+            n.setMinHeight(dp(44.0f));
+            n.setBackground(ripple(this.SOFT, 12.0f));
+            n.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    overlayCloseTop();
+                    if (onNegative != null) onNegative.run();
+                }
+            });
+            row.addView(n, new LinearLayout.LayoutParams(0, dp(44.0f), 1.0f));
+        }
+        if (neutral != null) {
+            TextView n = tv(neutral, 14.0f, this.BODY, false);
+            n.setGravity(17);
+            n.setMinHeight(dp(44.0f));
+            n.setBackground(ripple(this.SOFT, 12.0f));
+            n.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { overlayCloseTop(); }
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(44.0f), 1.0f);
+            lp.leftMargin = negative != null ? dp(10.0f) : 0;
+            row.addView(n, lp);
+        }
+        if (positive != null) {
+            TextView p = tv(positive, 14.0f, this.ACCENT_ON, true);
+            p.setGravity(17);
+            p.setMinHeight(dp(44.0f));
+            p.setBackground(ripple(this.ACCENT, 12.0f));
+            p.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    overlayCloseTop();
+                    if (onPositive != null) onPositive.run();
+                }
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(44.0f), 1.0f);
+            lp.leftMargin = (negative != null || neutral != null) ? dp(10.0f) : 0;
+            row.addView(p, lp);
+        }
+        box.addView(row);
+        overlayShowPage(frame, false, null, "app-dialog");
     }
 
     @Override protected void onCreate(Bundle b) {

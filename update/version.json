@@ -1,15 +1,13 @@
 {
-  "code": 718,
-  "name": "2.13.312",
-  "size": 365908,
-  "sha256": "16399b53ee5924426df6f218c64a32775d55bbc7fb539a308dea779a353921bb",
-  "notes": [
-    "关于页：开源许可展示完整中文 MIT 协议",
-    "关于页：协议内容改为可滚动，避免超出卡片"
-  ],
-  "apk": [
-    "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_718.apk",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_718.apk",
-    "https://cdn.jsdelivr.net/gh/mengyun250-max/eyecare-assistant@main/update/eye_care_usage_718.apk"
-  ]
+ "code": 720,
+ "name": "2.13.314",
+ "size": 370006,
+ "sha256": "c2d88ab488f5",
+ "notes": "· 用眼数据「显示时间」改为应用内弹窗，选择更统一",
+ "apk": [
+  "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_718.apk",
+  "https://gh-proxy.com/https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_718.apk",
+  "https://cdn.jsdelivr.net/gh/mengyun250-max/eyecare-assistant@main/update/eye_care_usage_718.apk"
+ ],
+ "url": "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_720.apk"
 }
