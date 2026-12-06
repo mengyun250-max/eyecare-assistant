@@ -108,7 +108,7 @@ final class UpdateChecker {
                                 return;
                             }
                             if (!manual && code == p.getInt("ignored", 0)) return;
-                            showUpdate(a, m, code);
+                            showUpdate(a, m, code, manual);
                         } catch (Throwable t) {
                             if (manual) toast(a, "检查更新失败：" + t.getMessage());
                         }
@@ -142,10 +142,13 @@ final class UpdateChecker {
         }
     }
 
-    private static void showUpdate(final Activity a, final JSONObject m, final int code) {
+    private static void showUpdate(final Activity a, final JSONObject m, final int code, final boolean manual) {
         pendingMeta = m;
         apkIndex[0] = 0;
-        if (a instanceof MainActivity) {
+        if (!(a instanceof MainActivity)) return;
+        if (manual) {
+            ((MainActivity) a).showUpdateDialog(m, code);
+        } else {
             ((MainActivity) a).showUpdateBar(m, code);
         }
     }

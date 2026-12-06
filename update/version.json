@@ -1,12 +1,13 @@
 {
-  "code": 715,
-  "name": "2.13.309",
-  "size": 365911,
-  "sha256": "79cb3de016e4be1fdb39967b2f16b48d607ab401039723fb5ad3b63233ecd106",
+  "code": 716,
+  "name": "2.13.310",
+  "size": 365910,
+  "sha256": "b7c6c0919960a0f04542c3d8b33df7e82c08e4047e7b172e24342c0637f7ed84",
   "notes": [
-    "关于页入口只保留标题旁的版本号，移除首页底部关于行",
-    "关于页图标改用应用真实图标",
-    "关于页的开源地址/隐私政策/意见反馈/开源许可改为应用内页面"
+    "关于页：检查更新改为模态框（下载进度与安装确认）",
+    "关于页：开源许可/隐私政策改为全屏内页",
+    "关于页：开源地址改为“给护眼助手点个 star”，直达仓库",
+    "关于页：意见反馈改为全屏写信，发送后打开已预填的 GitHub Issue"
   ],
   "apk": [
     "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_715.apk",

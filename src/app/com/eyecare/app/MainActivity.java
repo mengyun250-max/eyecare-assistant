@@ -211,6 +211,35 @@ public class MainActivity extends Activity {
         render();
     }
 
+    void showUpdateDialog(JSONObject m, int code) {
+        try {
+            StringBuilder sb = new StringBuilder();
+            org.json.JSONArray notes = m.optJSONArray("notes");
+            if (notes != null) {
+                for (int i = 0; i < notes.length(); i++) sb.append("· ").append(notes.optString(i)).append('\n');
+            }
+            if (sb.length() > 0) sb.append('\n');
+            sb.append("是否现在下载并安装？");
+            final org.json.JSONObject meta = m;
+            final int c = code;
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle("发现新版本 " + m.optString("name", String.valueOf(code)))
+                    .setMessage(sb.toString().trim())
+                    .setPositiveButton("更新", new android.content.DialogInterface.OnClickListener() {
+                        @Override public void onClick(android.content.DialogInterface d, int w) {
+                            UpdateChecker.startDownload(MainActivity.this, meta);
+                        }
+                    })
+                    .setNegativeButton("稍后", null)
+                    .setNeutralButton("忽略此版本", new android.content.DialogInterface.OnClickListener() {
+                        @Override public void onClick(android.content.DialogInterface d, int w) {
+                            getSharedPreferences("update", 0).edit().putInt("ignored", c).apply();
+                        }
+                    })
+                    .show();
+        } catch (Throwable ignored) { }
+    }
+
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         Dbg.install(getApplicationContext());   // 进程级崩溃兜底：写 crash.log，再交给系统
@@ -13990,9 +14019,9 @@ public class MainActivity extends Activity {
         card.setBackground(cardBg);
         card.setPadding(dp(14.0f), 0, dp(14.0f), 0);
         addAboutRow(card, "检查更新", "", 1);
-        addAboutRow(card, "开源地址", "GitHub", 2);
+        addAboutRow(card, "给护眼助手点个 star", "", 2);
         addAboutRow(card, "隐私政策", "", 3);
-        addAboutRow(card, "意见反馈", "GitHub Issues", 4);
+        addAboutRow(card, "意见反馈", "", 4);
         addAboutRow(card, "开源许可", "", 5);
         box.addView(card);
 
@@ -14023,13 +14052,13 @@ public class MainActivity extends Activity {
                 if (action == 1) {
                     try { UpdateChecker.check(MainActivity.this, true); } catch (Throwable ignored) { }
                 } else if (action == 2) {
-                    showAboutInfo("开源地址", "GitHub\nhttps://github.com/mengyun250-max/eyecare-assistant\n\n本应用完全开源，源码和更新包都在这个仓库里。", "https://github.com/mengyun250-max/eyecare-assistant");
+                    showStarPage();
                 } else if (action == 3) {
-                    showAboutInfo("隐私政策", "护眼助手完全在本机运行，不收集、不上传任何个人数据。\n\n· 悬浮窗：只在休息提醒时显示覆盖层\n· 无障碍：只读取当前前台应用的包名，用于计时\n· 使用情况：统计前台应用与用眼时长\n· 通知：只在到点提醒时发送\n· Shizuku：用于增强媒体暂停，不读取其他数据\n\n更新检查只请求 GitHub 的版本清单和安装包，不上传设备信息。", null);
+                    showAboutInfo("隐私政策", "护眼助手完全在本机运行，不收集、不上传任何个人数据。\n\n· 悬浮窗：只在休息提醒时显示覆盖层\n· 无障碍：只读取当前前台应用的包名，用于计时\n· 使用情况：统计前台应用与用眼时长\n· 通知：只在到点提醒时发送\n· Shizuku：用于增强媒体暂停，不读取其他数据\n\n更新检查只请求 GitHub 的版本清单和安装包，不上传设备信息。", null, false);
                 } else if (action == 4) {
-                    showAboutInfo("意见反馈", "GitHub Issues\nhttps://github.com/mengyun250-max/eyecare-assistant/issues\n\n遇到问题或想提建议，欢迎在这里反馈。", "https://github.com/mengyun250-max/eyecare-assistant/issues");
+                    showWritePage();
                 } else if (action == 5) {
-                    showAboutInfo("开源许可", "护眼助手：MIT License\n\nAndroidX、Material Components：Apache License 2.0\n\n完整文本可在开源仓库的 LICENSE 文件中查看。", "https://github.com/mengyun250-max/eyecare-assistant/blob/main/LICENSE");
+                    showAboutInfo("开源许可", "护眼助手：MIT License\n\nAndroidX、Material Components：Apache License 2.0\n\n完整文本可在开源仓库的 LICENSE 文件中查看。", null, false);
                 }
             }
         });
@@ -14037,18 +14066,20 @@ public class MainActivity extends Activity {
         if (!label.equals("开源许可")) parent.addView(divider());
     }
 
-    private void showAboutInfo(String title, String body, final String copyText) {
+    private void showStarPage() {
+        showAboutInfo("给护眼助手点个 star",
+                "如果护眼助手帮到了你，欢迎在 GitHub 仓库点一个 Star 支持一下。\n\nStar 能让更多人发现这个项目，也是我继续维护的动力。",
+                "https://github.com/mengyun250-max/eyecare-assistant", true);
+    }
+
+    private void showAboutInfo(String title, String body, final String copyText, final boolean openRepo) {
         FrameLayout frame = new FrameLayout(this);
-        frame.setBackgroundColor(SCRIM);
+        frame.setBackgroundColor(this.BG);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(1);
+        box.setBackgroundColor(this.CARD);
         box.setPadding(dp(16.0f), dp(14.0f), dp(16.0f), dp(16.0f));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(24.0f));
-        bg.setColor(this.CARD);
-        bg.setStroke(dp(1.0f), this.dark ? 536870911 : 335544320);
-        box.setBackground(bg);
-        frame.addView(box, new FrameLayout.LayoutParams(Ui.dialogW(this, 0.9f, 460.0f), -2, 17));
+        frame.addView(box, new FrameLayout.LayoutParams(-1, -1));
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(0);
         head.setGravity(16);
@@ -14066,29 +14097,117 @@ public class MainActivity extends Activity {
         clp.leftMargin = dp(8.0f);
         head.addView(close, clp);
         box.addView(head);
+        ScrollView sv = new ScrollView(this);
         TextView b = tv(body, 14.0f, BODY, false);
-        b.setLineSpacing(dp(4.0f), 1.0f);
-        b.setPadding(0, dp(12.0f), 0, dp(4.0f));
-        box.addView(b);
-        if (copyText != null) {
-            TextView copy = tv("复制链接", 14.0f, ACCENT_ON, true);
-            copy.setGravity(17);
-            copy.setMinHeight(dp(44.0f));
-            copy.setBackground(ripple(ACCENT, 12.0f));
-            copy.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) {
-                    try {
-                        android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                        if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("link", copyText));
-                        android.widget.Toast.makeText(MainActivity.this, "已复制", android.widget.Toast.LENGTH_SHORT).show();
-                    } catch (Throwable ignored) { }
-                }
-            });
-            LinearLayout.LayoutParams copyLp = new LinearLayout.LayoutParams(-1, -2);
-            copyLp.topMargin = dp(12.0f);
-            box.addView(copy, copyLp);
+        b.setLineSpacing(dp(5.0f), 1.0f);
+        b.setPadding(0, dp(16.0f), 0, dp(8.0f));
+        sv.addView(b);
+        box.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1.0f));
+        if (openRepo || copyText != null) {
+            LinearLayout btns = new LinearLayout(this);
+            btns.setOrientation(0);
+            LinearLayout.LayoutParams bbp = new LinearLayout.LayoutParams(-1, -2);
+            bbp.topMargin = dp(8.0f);
+            if (openRepo) {
+                TextView open = tv("打开仓库", 14.0f, ACCENT_ON, true);
+                open.setGravity(17);
+                open.setMinHeight(dp(44.0f));
+                open.setBackground(ripple(ACCENT, 12.0f));
+                open.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) { openUrl("https://github.com/mengyun250-max/eyecare-assistant"); }
+                });
+                btns.addView(open, new LinearLayout.LayoutParams(0, dp(44.0f), 1.0f));
+            }
+            if (copyText != null) {
+                TextView copy = tv("复制链接", 14.0f, BODY, true);
+                copy.setGravity(17);
+                copy.setMinHeight(dp(44.0f));
+                copy.setBackground(ripple(this.SOFT, 12.0f));
+                copy.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        try {
+                            android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                            if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("link", copyText));
+                            android.widget.Toast.makeText(MainActivity.this, "已复制", android.widget.Toast.LENGTH_SHORT).show();
+                        } catch (Throwable ignored) { }
+                    }
+                });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(44.0f), 1.0f);
+                lp.leftMargin = openRepo ? dp(8.0f) : 0;
+                btns.addView(copy, lp);
+            }
+            box.addView(btns, bbp);
         }
         overlayShowPage(frame, false, null, "about-info");
+    }
+
+    private void showWritePage() {
+        FrameLayout frame = new FrameLayout(this);
+        frame.setBackgroundColor(this.BG);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(1);
+        box.setBackgroundColor(this.CARD);
+        box.setPadding(dp(16.0f), dp(14.0f), dp(16.0f), dp(16.0f));
+        frame.addView(box, new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(0);
+        head.setGravity(16);
+        TextView t = tv("意见反馈", 17.0f, this.TITLE, true);
+        t.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1.0f));
+        head.addView(t);
+        FrameLayout close = new FrameLayout(this);
+        close.setContentDescription("关闭");
+        close.setBackground(ripple(0, 22.0f));
+        close.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { overlayCloseTop(); }
+        });
+        close.addView(icon(R.drawable.ic_close, this.BODY, 24.0f), new FrameLayout.LayoutParams(dp(24.0f), dp(24.0f), 17));
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(dp(44.0f), dp(44.0f));
+        clp.leftMargin = dp(8.0f);
+        head.addView(close, clp);
+        box.addView(head);
+        final EditText et = new EditText(this);
+        et.setHint("写下遇到的问题或想提的建议…");
+        et.setGravity(Gravity.TOP);
+        et.setMinLines(8);
+        et.setTextSize(14.0f);
+        et.setTextColor(this.TITLE);
+        et.setHintTextColor(this.BODY);
+        GradientDrawable etBg = new GradientDrawable();
+        etBg.setColor(this.SOFT);
+        etBg.setCornerRadius(dp(12.0f));
+        et.setBackground(etBg);
+        et.setPadding(dp(12.0f), dp(10.0f), dp(12.0f), dp(10.0f));
+        LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(-1, 0, 1.0f);
+        elp.topMargin = dp(12.0f);
+        box.addView(et, elp);
+        TextView send = tv("发送", 14.0f, ACCENT_ON, true);
+        send.setGravity(17);
+        send.setMinHeight(dp(44.0f));
+        send.setBackground(ripple(ACCENT, 12.0f));
+        send.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { sendFeedback(et.getText().toString()); }
+        });
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, dp(44.0f));
+        slp.topMargin = dp(12.0f);
+        box.addView(send, slp);
+        overlayShowPage(frame, false, null, "about-write");
+    }
+
+    private void sendFeedback(String text) {
+        if (text == null || text.trim().length() == 0) {
+            android.widget.Toast.makeText(this, "先写点内容", android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String url = "https://github.com/mengyun250-max/eyecare-assistant/issues/new?title="
+                + android.net.Uri.encode("意见反馈") + "&body=" + android.net.Uri.encode(text.trim());
+        openUrl(url);
+    }
+
+    private void openUrl(String url) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)));
+        } catch (Throwable ignored) { }
     }
 
 }
