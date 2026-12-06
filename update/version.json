@@ -1,15 +1,15 @@
 {
-  "code": 717,
-  "name": "2.13.311",
-  "size": 365911,
-  "sha256": "7f805809532004b310550c428d95f9c83bcedf931aeb8a15a1406cb6a33387f6",
+  "code": 718,
+  "name": "2.13.312",
+  "size": 365908,
+  "sha256": "16399b53ee5924426df6f218c64a32775d55bbc7fb539a308dea779a353921bb",
   "notes": [
-    "关于页：开源许可/隐私政策/意见反馈改回半模态框",
-    "关于页：给护眼助手点个 star 移到列表末尾，点击直达仓库"
+    "关于页：开源许可展示完整中文 MIT 协议",
+    "关于页：协议内容改为可滚动，避免超出卡片"
   ],
   "apk": [
-    "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_717.apk",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_717.apk",
-    "https://cdn.jsdelivr.net/gh/mengyun250-max/eyecare-assistant@main/update/eye_care_usage_717.apk"
+    "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_718.apk",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_718.apk",
+    "https://cdn.jsdelivr.net/gh/mengyun250-max/eyecare-assistant@main/update/eye_care_usage_718.apk"
   ]
 }

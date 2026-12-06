@@ -14058,7 +14058,7 @@ public class MainActivity extends Activity {
                 } else if (action == 4) {
                     showWritePage();
                 } else if (action == 5) {
-                    showAboutInfo("开源许可", "护眼助手：MIT License\n\nAndroidX、Material Components：Apache License 2.0\n\n完整文本可在开源仓库的 LICENSE 文件中查看。", null, false);
+                    showAboutInfo("开源许可", "MIT 许可证\n\n版权所有 (c) 2026 护眼助手\n\n特此免费授予任何获得本软件及相关文档文件（以下简称“软件”）副本的人不受限制地处理本软件的权利，包括但不限于使用、复制、修改、合并、发布、分发、再许可和/或销售本软件副本的权利，并允许获得本软件的人这样做，但须符合以下条件：\n\n上述版权声明和本许可声明应包含在本软件的所有副本或主要部分中。\n\n本软件按“原样”提供，不附带任何明示或暗示的担保，包括但不限于适销性、特定用途适用性和不侵权的担保。在任何情况下，作者或版权持有人均不对任何索赔、损害或其他责任负责，无论是在合同诉讼、侵权诉讼还是其他诉讼中，均由本软件或本软件的使用或其他交易引起、产生或与之相关。\n\n——\n\n护眼助手：MIT License\nAndroidX、Material Components：Apache License 2.0", null, false);
                 }
             }
         });
@@ -14095,10 +14095,12 @@ public class MainActivity extends Activity {
         clp.leftMargin = dp(8.0f);
         head.addView(close, clp);
         box.addView(head);
+        ScrollView sv = new ScrollView(this);
         TextView b = tv(body, 14.0f, BODY, false);
         b.setLineSpacing(dp(5.0f), 1.0f);
         b.setPadding(0, dp(16.0f), 0, dp(8.0f));
-        box.addView(b, new LinearLayout.LayoutParams(-1, -2));
+        sv.addView(b);
+        box.addView(sv, new LinearLayout.LayoutParams(-1, dp(360.0f)));
         if (openRepo || copyText != null) {
             LinearLayout btns = new LinearLayout(this);
             btns.setOrientation(0);
