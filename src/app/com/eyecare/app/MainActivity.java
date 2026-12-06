@@ -14019,10 +14019,10 @@ public class MainActivity extends Activity {
         card.setBackground(cardBg);
         card.setPadding(dp(14.0f), 0, dp(14.0f), 0);
         addAboutRow(card, "检查更新", "", 1);
-        addAboutRow(card, "给护眼助手点个 star", "", 2);
         addAboutRow(card, "隐私政策", "", 3);
         addAboutRow(card, "意见反馈", "", 4);
         addAboutRow(card, "开源许可", "", 5);
+        addAboutRow(card, "给护眼助手点个 star", "", 2);
         box.addView(card);
 
         TextView foot = tv("© 2026 护眼助手 · MIT License", 12.0f, this.BODY, false);
@@ -14052,7 +14052,7 @@ public class MainActivity extends Activity {
                 if (action == 1) {
                     try { UpdateChecker.check(MainActivity.this, true); } catch (Throwable ignored) { }
                 } else if (action == 2) {
-                    showStarPage();
+                    openUrl("https://github.com/mengyun250-max/eyecare-assistant");
                 } else if (action == 3) {
                     showAboutInfo("隐私政策", "护眼助手完全在本机运行，不收集、不上传任何个人数据。\n\n· 悬浮窗：只在休息提醒时显示覆盖层\n· 无障碍：只读取当前前台应用的包名，用于计时\n· 使用情况：统计前台应用与用眼时长\n· 通知：只在到点提醒时发送\n· Shizuku：用于增强媒体暂停，不读取其他数据\n\n更新检查只请求 GitHub 的版本清单和安装包，不上传设备信息。", null, false);
                 } else if (action == 4) {
@@ -14063,23 +14063,21 @@ public class MainActivity extends Activity {
             }
         });
         parent.addView(row);
-        if (!label.equals("开源许可")) parent.addView(divider());
-    }
-
-    private void showStarPage() {
-        showAboutInfo("给护眼助手点个 star",
-                "如果护眼助手帮到了你，欢迎在 GitHub 仓库点一个 Star 支持一下。\n\nStar 能让更多人发现这个项目，也是我继续维护的动力。",
-                "https://github.com/mengyun250-max/eyecare-assistant", true);
+        if (!label.equals("给护眼助手点个 star")) parent.addView(divider());
     }
 
     private void showAboutInfo(String title, String body, final String copyText, final boolean openRepo) {
         FrameLayout frame = new FrameLayout(this);
-        frame.setBackgroundColor(this.BG);
+        frame.setBackgroundColor(SCRIM);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(1);
-        box.setBackgroundColor(this.CARD);
         box.setPadding(dp(16.0f), dp(14.0f), dp(16.0f), dp(16.0f));
-        frame.addView(box, new FrameLayout.LayoutParams(-1, -1));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(24.0f));
+        bg.setColor(this.CARD);
+        bg.setStroke(dp(1.0f), this.dark ? 536870911 : 335544320);
+        box.setBackground(bg);
+        frame.addView(box, new FrameLayout.LayoutParams(Ui.dialogW(this, 0.9f, 460.0f), -2, 17));
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(0);
         head.setGravity(16);
@@ -14097,12 +14095,10 @@ public class MainActivity extends Activity {
         clp.leftMargin = dp(8.0f);
         head.addView(close, clp);
         box.addView(head);
-        ScrollView sv = new ScrollView(this);
         TextView b = tv(body, 14.0f, BODY, false);
         b.setLineSpacing(dp(5.0f), 1.0f);
         b.setPadding(0, dp(16.0f), 0, dp(8.0f));
-        sv.addView(b);
-        box.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1.0f));
+        box.addView(b, new LinearLayout.LayoutParams(-1, -2));
         if (openRepo || copyText != null) {
             LinearLayout btns = new LinearLayout(this);
             btns.setOrientation(0);
@@ -14143,12 +14139,16 @@ public class MainActivity extends Activity {
 
     private void showWritePage() {
         FrameLayout frame = new FrameLayout(this);
-        frame.setBackgroundColor(this.BG);
+        frame.setBackgroundColor(SCRIM);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(1);
-        box.setBackgroundColor(this.CARD);
         box.setPadding(dp(16.0f), dp(14.0f), dp(16.0f), dp(16.0f));
-        frame.addView(box, new FrameLayout.LayoutParams(-1, -1));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(24.0f));
+        bg.setColor(this.CARD);
+        bg.setStroke(dp(1.0f), this.dark ? 536870911 : 335544320);
+        box.setBackground(bg);
+        frame.addView(box, new FrameLayout.LayoutParams(Ui.dialogW(this, 0.9f, 460.0f), -2, 17));
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(0);
         head.setGravity(16);
@@ -14178,7 +14178,7 @@ public class MainActivity extends Activity {
         etBg.setCornerRadius(dp(12.0f));
         et.setBackground(etBg);
         et.setPadding(dp(12.0f), dp(10.0f), dp(12.0f), dp(10.0f));
-        LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(-1, 0, 1.0f);
+        LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(-1, dp(170.0f));
         elp.topMargin = dp(12.0f);
         box.addView(et, elp);
         TextView send = tv("发送", 14.0f, ACCENT_ON, true);
