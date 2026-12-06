@@ -50,9 +50,9 @@ import java.security.MessageDigest;
 final class UpdateChecker {
     private static final String TAG = "eyecare-update";
     private static final String[] META = {
-            "https://cdn.jsdelivr.net/gh/mengyun250-max/eyecare-assistant@main/update/version.json",
             "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/version.json",
-            "https://gh-proxy.com/https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/version.json"
+            "https://gh-proxy.com/https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/version.json",
+            "https://cdn.jsdelivr.net/gh/mengyun250-max/eyecare-assistant@main/update/version.json"
     };
     static final String PREF = "update";
     private static final long DAY = 24L * 60 * 60 * 1000;
@@ -78,8 +78,9 @@ final class UpdateChecker {
             @Override public void run() {
                 JSONObject meta = null;
                 String err = null;
-                for (String url : META) {
+                for (String base : META) {
                     try {
+                        String url = base + (base.contains("?") ? "&" : "?") + "t=" + System.currentTimeMillis();
                         meta = new JSONObject(fetch(url));
                         if (meta.optInt("code", 0) > 0) break;
                         meta = null;
