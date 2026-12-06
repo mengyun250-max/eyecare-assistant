@@ -1,15 +1,16 @@
 {
-  "code": 714,
-  "name": "2.13.308",
-  "size": 365909,
-  "sha256": "6495fd5f3080ebf2e6852f4ec791d633021ad2ca3b132f55d9baa2e2abb1717d",
+  "code": 715,
+  "name": "2.13.309",
+  "size": 365911,
+  "sha256": "79cb3de016e4be1fdb39967b2f16b48d607ab401039723fb5ad3b63233ecd106",
   "notes": [
-    "更新检查改为 GitHub raw / gh-proxy 优先，jsDelivr 兜底，并加时间戳绕过 CDN 缓存",
-    "新增关于页与首页版本号入口（上一版）"
+    "关于页入口只保留标题旁的版本号，移除首页底部关于行",
+    "关于页图标改用应用真实图标",
+    "关于页的开源地址/隐私政策/意见反馈/开源许可改为应用内页面"
   ],
   "apk": [
-    "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_714.apk",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_714.apk",
-    "https://cdn.jsdelivr.net/gh/mengyun250-max/eyecare-assistant@main/update/eye_care_usage_714.apk"
+    "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_715.apk",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_715.apk",
+    "https://cdn.jsdelivr.net/gh/mengyun250-max/eyecare-assistant@main/update/eye_care_usage_715.apk"
   ]
 }
