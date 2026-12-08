@@ -1401,6 +1401,13 @@ class Foreground {
                 false, false, ok, ok ? null : "implausible", null, false, false, false);
     }
 
+    /** 无障碍快照过期时，用使用记录补一次快照（只用于这类“保持过久”的兜底）。 */
+    static void onUsage(String pkg) {
+        if (pkg == null || pkg.isEmpty() || !plausible(pkg)) return;
+        snap = new Snap(pkg, null, Src.USAGE_RESUMED, System.currentTimeMillis(), -1, 0,
+                false, false, true, null, null, false, false, false);
+    }
+
     static void onServiceReady() {
         snap = null;
         WindowLedger.reset();

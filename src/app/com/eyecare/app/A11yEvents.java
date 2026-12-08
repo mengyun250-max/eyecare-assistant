@@ -114,10 +114,15 @@ final class A11yEvents {
             // 不用空表覆盖它；桌面出现时会由下面的正常路径更新。
             Foreground.Snap cur = Foreground.snap();
             if (cur != null && cur.pkg != null && !cur.pkg.isEmpty()
+                    && !isSelf(svc, cur.pkg)
                     && !Foreground.launcherLike(cur.pkg) && userApp(svc, cur.pkg)) {
-                FgRing.ev(type, cur.pkg, cur.cls, cur.win, cur.display, false, "keep_no_app");
-                Dbg.i("eyecare-fg", "hold cur=" + cur.pkg + " no_app");
-                return true;
+                long age = System.currentTimeMillis() - cur.at;
+                if (age <= HOLD_MAX_MS) {
+                    FgRing.ev(type, cur.pkg, cur.cls, cur.win, cur.display, false, "keep_no_app");
+                    Dbg.i("eyecare-fg", "hold cur=" + cur.pkg + " no_app");
+                    return true;
+                }
+                if (refreshStale(svc, "no_app", cur.pkg)) return true;
             }
             FgRing.ev(type, evPkg, evCls, evWin, 0, false, "no_app");
             scheduleRetry(svc, "no_app", type, evPkg, evCls, evWin);
@@ -145,11 +150,16 @@ final class A11yEvents {
         if (type == TYPE_WINDOWS && Foreground.launcherLike(primary.pkg)
                 && cur0 != null && cur0.pkg != null && !cur0.pkg.isEmpty()
                 && Foreground.plausiblePkg(cur0.pkg)
+                && !isSelf(svc, cur0.pkg)
                 && !Foreground.launcherLike(cur0.pkg)
                 && userApp(svc, cur0.pkg)) {
-            FgRing.ev(type, cur0.pkg, cur0.cls, cur0.win, cur0.display, false, "hold");
-            Dbg.i("eyecare-fg", "hold pkg=" + cur0.pkg + " over=" + primary.pkg);
-            return true;
+            long age0 = System.currentTimeMillis() - cur0.at;
+            if (age0 <= HOLD_MAX_MS) {
+                FgRing.ev(type, cur0.pkg, cur0.cls, cur0.win, cur0.display, false, "hold");
+                Dbg.i("eyecare-fg", "hold pkg=" + cur0.pkg + " over=" + primary.pkg);
+                return true;
+            }
+            if (refreshStale(svc, "windows", cur0.pkg)) return true;
         }
 
         boolean missingWin = evWin >= 0 && WindowLedger.byId(evWin) == null;
@@ -279,6 +289,22 @@ final class A11yEvents {
         } catch (Throwable t) {
             return false;
         }
+    }
+
+    /** 台帐为空时沿用旧快照最长 2.5s；过期改用使用记录，避免前台被旧值粘住。 */
+    private static final long HOLD_MAX_MS = 2500L;
+
+    /** 旧快照过期时用使用记录补一次；返回 true 表示快照已刷新。 */
+    private static boolean refreshStale(AccessibilityService svc, String why, String curPkg) {
+        String u = Foreground.fromUsage(svc);
+        if (u != null && Foreground.plausiblePkg(u) && !Foreground.launcherLike(u)
+                && !isSelf(svc, u) && userApp(svc, u)) {
+            Foreground.onUsage(u);
+            Dbg.i("eyecare-fg", "hold expired " + why + " cur=" + curPkg + " usage=" + u);
+            return true;
+        }
+        Dbg.i("eyecare-fg", "hold expired " + why + " cur=" + curPkg + " no_usage");
+        return false;
     }
 
     private static boolean isSelf(AccessibilityService svc, String pkg) {
