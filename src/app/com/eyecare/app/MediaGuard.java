@@ -8,6 +8,7 @@ import android.media.session.PlaybackState;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.view.KeyEvent;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -35,6 +36,7 @@ public final class MediaGuard {
 
     private static final String PREFS = "media_guard";
     private static final String KEY_OWNED = "owned";
+    private static final String KEY_KEYPKG = "keypkg";
 
     /** 触发后 1 秒内必须确认暂停；这里留 100ms 给调度抖动。 */
     private static final long PAUSE_BUDGET_MS = 900L;
@@ -60,6 +62,11 @@ public final class MediaGuard {
     private int round;
     private boolean active;
     private long untilMs;
+    /** 提醒页弹出前是否有声音（抖音这类前台视频被盖住后会自己暂停）。 */
+    private boolean preAudible;
+    /** 本轮用媒体键停住的那个包（按键落到的媒体会话包名）；空串=用键停过但读不到归属。 */
+    private String keyPkg;
+    private boolean snapDone;
     private final List<MediaGuardCore.Owned> owned = new ArrayList<MediaGuardCore.Owned>();
 
     static synchronized MediaGuard get() {
@@ -83,9 +90,177 @@ public final class MediaGuard {
         }
     }
 
+    /** 当前是否有应用正在出声（系统级真值，不区分应用）。 */
+    private static boolean musicActive(Context c) {
+        try {
+            AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+            return am != null && am.isMusicActive();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** 该会话是否接受 pause 指令（抖音这类虽然报 STOPPED，但 actions 里有 PAUSE）。 */
+    private static boolean canPause(MediaController mc) {
+        try {
+            PlaybackState ps = mc.getPlaybackState();
+            return ps != null && (ps.getActions() & PlaybackState.ACTION_PAUSE) != 0;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** 发一次系统媒体键；返回是否成功交出去。 */
+    private static boolean keyPause(Context c) {
+        return key(c, KeyEvent.KEYCODE_MEDIA_PAUSE);
+    }
+
+    private static boolean keyPlay(Context c) {
+        return key(c, KeyEvent.KEYCODE_MEDIA_PLAY);
+    }
+
+    private static boolean key(Context c, int code) {
+        try {
+            AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+            if (am == null) return false;
+            long now = SystemClock.uptimeMillis();
+            am.dispatchMediaKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0));
+            am.dispatchMediaKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0));
+            return true;
+        } catch (Throwable t) {
+            Dbg.w(TAG, "GUARD key err " + t);
+            return false;
+        }
+    }
+
+    /** 该包此刻是否真的在出声：1 在播 / 0 静 / -1 读不到（没有 shell 时退回系统级）。 */
+    private static int soundsOf(Context c, String pkg) {
+        try {
+            int n = ShellAudio.playing(c, pkg);
+            if (n >= 0) return n;
+        } catch (Throwable t) {
+            // 读不到就退回系统级判断
+        }
+        return musicActive(c) ? 1 : 0;
+    }
+
+    private static String shellMediaButtonPkg(Context c) {
+        try {
+            String p = ShellAudio.mediaButtonPackage(c);
+            return p == null ? "" : p;
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    /** 对某包带 PLAY 的会话补一次会话级 play（媒体键没把它叫起来时的第二手）。 */
+    private static boolean playSessionOf(Context c, String pkg) {
+        try {
+            for (MediaController mc : MediaCtrl.sessions(c)) {
+                if (mc == null) continue;
+                String p = mc.getPackageName();
+                if (p == null || !p.equals(pkg)) continue;
+                PlaybackState ps = mc.getPlaybackState();
+                if (ps == null || (ps.getActions() & PlaybackState.ACTION_PLAY) == 0) continue;
+                mc.getTransportControls().play();
+                return true;
+            }
+        } catch (Throwable t) {
+            Dbg.w(TAG, "GUARD play session err " + shortPkg(pkg) + " " + t);
+        }
+        return false;
+    }
+
+    /**
+     * 休息结束时**先**恢复“被媒体键停住的那个包”，再去恢复会话级名册。
+     * 顺序很关键：番茄先起来会把系统声音占住，旧实现用“有没有声音”当闸门，
+     * 抖音的补恢复就会被吃掉（历史反复出现的“只恢复一个”）。
+     * 现在是按包判断：只对“暂停时确认停住、此刻仍然没声音”的那个包发一次播放键。
+     */
+    private void keyResumeFirst(Context c, int r, boolean wait) {
+        if (c == null) return;
+        String pkg;
+        boolean fallback;
+        synchronized (L) {
+            pkg = keyPkg;
+            fallback = (pkg == null || pkg.isEmpty()) && preAudible;
+            keyPkg = null;
+            preAudible = false;
+        }
+        boolean hadKey = pkg != null && !pkg.isEmpty();
+        if (!hadKey && !fallback) return;
+        if (inCall(c)) {
+            Dbg.i(TAG, "GUARD key resume skip (in call) round=" + r);
+            persistKeyPkg();
+            return;
+        }
+        if (hadKey) {
+            int before = soundsOf(c, pkg);
+            if (before == 1) {
+                // 已经自己在响：不再按，避免把它按停。
+                Dbg.i(TAG, "GUARD key resume skip pkg=" + shortPkg(pkg)
+                        + " sounds=" + before + " round=" + r);
+                persistKeyPkg();
+                return;
+            }
+            String mb = shellMediaButtonPkg(c);
+            if (!mb.isEmpty() && !mb.equals(pkg)) {
+                Dbg.i(TAG, "GUARD key resume skip pkg=" + shortPkg(pkg)
+                        + " (媒体键会话已换成 " + shortPkg(mb) + ") round=" + r);
+                persistKeyPkg();
+                return;
+            }
+            boolean pushed = keyPlay(c);
+            if (wait) {
+                long until = SystemClock.elapsedRealtime() + RESUME_BUDGET_MS;
+                while (SystemClock.elapsedRealtime() < until && soundsOf(c, pkg) == 0) sleep(POLL_MS);
+            }
+            int after = soundsOf(c, pkg);
+            Dbg.i(TAG, "GUARD key resume pkg=" + shortPkg(pkg) + " sent=" + pushed
+                    + " sounds " + before + "->" + after + " round=" + r);
+            if (after == 0) {
+                boolean sess = playSessionOf(c, pkg);
+                Dbg.i(TAG, "GUARD key resume fallback session pkg=" + shortPkg(pkg)
+                        + " sent=" + sess + " round=" + r);
+                if (sess && wait) {
+                    long until = SystemClock.elapsedRealtime() + RESUME_BUDGET_MS;
+                    while (SystemClock.elapsedRealtime() < until && soundsOf(c, pkg) == 0) sleep(POLL_MS);
+                    Dbg.i(TAG, "GUARD key resume fallback sounds=" + soundsOf(c, pkg)
+                            + " round=" + r);
+                }
+            }
+            persistKeyPkg();
+            return;
+        }
+        // 没有确切归属（常见于前台视频被提醒页自己盖停）：只在完全无声时补一次。
+        if (musicActive(c)) {
+            Dbg.i(TAG, "GUARD key resume skip (已有声音) round=" + r);
+            persistKeyPkg();
+            return;
+        }
+        boolean pushed = keyPlay(c);
+        if (wait) {
+            long until = SystemClock.elapsedRealtime() + RESUME_BUDGET_MS;
+            while (SystemClock.elapsedRealtime() < until && !musicActive(c)) sleep(POLL_MS);
+        }
+        Dbg.i(TAG, "GUARD key resume sent=" + pushed + " active=" + musicActive(c)
+                + " round=" + r);
+        persistKeyPkg();
+    }
+
     static void begin(Context c, int breakSec) {
         if (c == null) return;
         get().doBegin(c, breakSec);
+    }
+
+    /**
+     * 提醒页弹出之前先记一笔“当时有没有声音”。
+     * 全屏提醒盖住抖音这类前台视频时，对方会自己按下暂停；
+     * 这一笔是休息结束后判断“原本在响、现在静着，该不该补一次播放”的依据。
+     */
+    static void snapshot(Context c) {
+        if (c == null) return;
+        get().doSnapshot(c);
     }
 
     static void end() {
@@ -125,7 +300,11 @@ public final class MediaGuard {
             r = round;
             active = true;
             untilMs = System.currentTimeMillis() + breakMs + TAIL_MS;
+            if (!snapDone) preAudible = !inCall(app) && musicActive(app);
+            snapDone = false;
+            keyPkg = null;
         }
+        persistKeyPkg();
         h.removeCallbacks(watchdog);
         h.postDelayed(watchdog, breakMs + TAIL_MS);
         Dbg.i(TAG, "GUARD begin round=" + r + " break=" + sec + "s");
@@ -135,6 +314,17 @@ public final class MediaGuard {
                 pauseRound(r);
             }
         });
+    }
+
+    private void doSnapshot(Context c) {
+        Context appCtx = c.getApplicationContext();
+        app = appCtx != null ? appCtx : c;
+        boolean a = !inCall(app) && musicActive(app);
+        synchronized (L) {
+            preAudible = a;
+            snapDone = true;
+        }
+        Dbg.i(TAG, "GUARD snapshot audible=" + a);
     }
 
     private void doEnd() {
@@ -150,7 +340,13 @@ public final class MediaGuard {
         h.removeCallbacks(watchdog);
         persist(entries);
         if (entries.isEmpty()) {
-            Dbg.i(TAG, "GUARD end round=" + r + "（本轮没有暂停任何会话）");
+            Dbg.i(TAG, "GUARD end round=" + r + "（本轮没有会话级名册）");
+            io.execute(new Runnable() {
+                @Override
+                public void run() {
+                    keyResumeFirst(app, r, true);
+                }
+            });
             return;
         }
         Dbg.i(TAG, "GUARD end round=" + r + " owned=" + entries.size());
@@ -174,7 +370,10 @@ public final class MediaGuard {
         }
         h.removeCallbacks(watchdog);
         persist(entries);
-        if (entries.isEmpty()) return;
+        if (entries.isEmpty()) {
+            keyResumeFirst(app, r, false);
+            return;
+        }
         Dbg.i(TAG, "GUARD endSync round=" + r + " owned=" + entries.size());
         resumeRound(r, entries, false);
     }
@@ -184,7 +383,8 @@ public final class MediaGuard {
         app = appCtx != null ? appCtx : c;
         Dbg.init(app);
         List<MediaGuardCore.Owned> saved = load();
-        if (saved.isEmpty()) return;
+        final boolean keySaved = loadKeyPkg() != null;
+        if (saved.isEmpty() && !keySaved) return;
         final List<MediaGuardCore.Owned> usable = new ArrayList<MediaGuardCore.Owned>();
         long now = System.currentTimeMillis();
         for (MediaGuardCore.Owned o : saved) {
@@ -196,12 +396,13 @@ public final class MediaGuard {
         }
         // 只留还能补恢复的：过期的当场清掉，恢复完成后由 resumeRound 清空。
         persist(usable);
-        if (usable.isEmpty()) return;
+        if (usable.isEmpty() && !keySaved) return;
         Dbg.i(TAG, "GUARD recover -> " + usable.size());
         io.execute(new Runnable() {
             @Override
             public void run() {
-                resumeRound(0, usable, true);
+                keyResumeFirst(app, 0, true);
+                if (!usable.isEmpty()) resumeRound(0, usable, true);
             }
         });
     }
@@ -229,6 +430,8 @@ public final class MediaGuard {
             prevOwned = new ArrayList<MediaGuardCore.Owned>(owned);
             owned.clear();
         }
+        // 在动任何会话之前记下“媒体键会敲到谁”，之后会话暂停会改掉这个指向。
+        final String mbBefore = shellMediaButtonPkg(c);
 
         List<MediaGuardCore.Owned> keep = new ArrayList<MediaGuardCore.Owned>();
         List<MediaController> cands = new ArrayList<MediaController>();
@@ -279,6 +482,28 @@ public final class MediaGuard {
                 }
             }
             if (allSettled) break;
+        }
+
+        // 第二遍：有的播放器（抖音/直播这类）声音照放，MediaSession 却一直报 STOPPED，
+        // 会话级判定看不见它们。这里只按一次系统媒体键：按键会交给系统指定的
+        // “媒体按键会话”，不会乱枪打鸟；声音停了才记下归属包，结束时先恢复它。
+        boolean music = musicActive(c);
+        Dbg.i(TAG, "GUARD audio round=" + r + " after-session active=" + music
+                + " pre=" + preAudible);
+        if (music && alive(r)) {
+            String mb = mbBefore;
+            boolean pushed = keyPause(c);
+            long until = SystemClock.elapsedRealtime() + 700L;
+            while (SystemClock.elapsedRealtime() < until && musicActive(c)) sleep(POLL_MS);
+            boolean after = musicActive(c);
+            if (pushed && !after) {
+                synchronized (L) {
+                    keyPkg = mb;
+                }
+                persistKeyPkg();
+            }
+            Dbg.i(TAG, "GUARD key pause sent=" + pushed + " active " + music + "->" + after
+                    + " pkg=" + shortPkg(mb));
         }
 
         StringBuilder sum = new StringBuilder();
@@ -350,6 +575,11 @@ public final class MediaGuard {
         if (inCall(c)) {
             // 通话中不恢复：按约定直接放弃这一轮的名册，免得挂断后突然响起来。
             Dbg.i(TAG, "GUARD resume skipped (in call) drop=" + entries.size());
+            synchronized (L) {
+                keyPkg = null;
+                preAudible = false;
+            }
+            persistKeyPkg();
             dropEntries(entries);
             clearIfIdle();
             return;
@@ -363,6 +593,8 @@ public final class MediaGuard {
                 return;
             }
         }
+        // 先恢复媒体键停住的那个包，再恢复会话级名册：顺序反了就会互相抢。
+        keyResumeFirst(c, r, wait);
         long t0 = SystemClock.elapsedRealtime();
         List<MediaController> list;
         try {
@@ -525,6 +757,36 @@ public final class MediaGuard {
             Thread.sleep(ms);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+        }
+    }
+
+    private String loadKeyPkg() {
+        Context c = app;
+        if (c == null) return null;
+        try {
+            SharedPreferences sp = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            String v = sp.getString(KEY_KEYPKG, "");
+            return v == null || v.isEmpty() ? null : v;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private void persistKeyPkg() {
+        Context c = app;
+        if (c == null) return;
+        String pkg;
+        synchronized (L) {
+            pkg = keyPkg;
+        }
+        try {
+            SharedPreferences sp = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            SharedPreferences.Editor ed = sp.edit();
+            if (pkg == null || pkg.isEmpty()) ed.remove(KEY_KEYPKG);
+            else ed.putString(KEY_KEYPKG, pkg);
+            ed.commit();
+        } catch (Throwable t) {
+            Dbg.w(TAG, "GUARD persist key " + t);
         }
     }
 

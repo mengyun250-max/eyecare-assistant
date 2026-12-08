@@ -419,6 +419,11 @@ public class ReminderService extends android.app.Service {
         final long tsShow = jCurrentTimeMillis;
         // 先把提醒页交给 WindowManager，再启动媒体暂停：
         // 用户先看到页面，暂停动作随后发生；若浮窗被拒绝/秒关，ticking=false，绝不补启动。
+        // 盖页之前先记一笔“当时有没有声音”：抖音这类被全屏页面盖住会自己暂停，
+        // 结束时靠这一笔决定要不要补一次播放。
+        if (configLoad.pauseMedia && com.eyecare.app.MediaGuard.available(this)) {
+            com.eyecare.app.MediaGuard.snapshot(this);
+        }
         boolean shown = showNow(cfgShow, pkgShow, tsShow);
         if (shown && this.ticking && configLoad.pauseMedia) {
             int breakSec = java.lang.Math.max(BK_MIN, configLoad.breakSec);
