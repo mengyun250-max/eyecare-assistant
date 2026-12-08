@@ -1,0 +1,161 @@
+package com.eyecare.app;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 媒体暂停/恢复的纯逻辑核心（不依赖 Android 类，可在普通 JVM 里跑单测）。
+ *
+ * 归属判定只依赖 PlaybackState 指纹：暂停确认那一刻的
+ * (position, lastPositionUpdateTime)。恢复前要求指纹完全一致，
+ * 说明这一轮里没有别的东西动过这个会话——用户手动播放/暂停、
+ * 拖动进度、App 自己重置，都会让指纹变化，从而放弃恢复。
+ */
+final class MediaGuardCore {
+
+    /** 与 android.media.session.PlaybackState 常量对齐（此处刻意不引用 Android 类）。 */
+    static final int STATE_NONE = 0;
+    static final int STATE_STOPPED = 1;
+    static final int STATE_PAUSED = 2;
+    static final int STATE_PLAYING = 3;
+    static final int STATE_FAST_FORWARDING = 4;
+    static final int STATE_REWINDING = 5;
+    static final int STATE_BUFFERING = 6;
+    static final int STATE_ERROR = 7;
+    static final int STATE_CONNECTING = 8;
+    static final int STATE_SKIPPING_TO_PREVIOUS = 9;
+    static final int STATE_SKIPPING_TO_NEXT = 10;
+
+    /** 暂停目标：只有“正在出声/即将出声”的会话才允许发暂停。 */
+    static boolean shouldPause(int state) {
+        return state == STATE_PLAYING || state == STATE_BUFFERING;
+    }
+
+    /**
+     * 通话态：MODE_IN_CALL(2)/MODE_IN_COMMUNICATION(3)。
+     * 通话中不暂停、不恢复、也不列入补恢复；与用户约定一致：
+     * 提醒照常弹，但媒体一动不动。
+     */
+    static boolean callActive(int audioMode) {
+        return audioMode == 2 || audioMode == 3;
+    }
+
+    /** 暂停确认：非播放态、且不是错误态/未知态。 */
+    static boolean pauseConfirmed(int state) {
+        return state == STATE_PAUSED || state == STATE_STOPPED
+                || state == STATE_NONE || state == STATE_CONNECTING;
+    }
+
+    /** 暂停之后已被我们收进名册的状态（会话级）。 */
+    static final class Owned {
+        final String pkg;
+        final long position;
+        final long updated;
+        final long atMs;
+        final int round;
+
+        Owned(String pkg, long position, long updated, long atMs, int round) {
+            this.pkg = pkg == null ? "" : pkg;
+            this.position = position;
+            this.updated = updated;
+            this.atMs = atMs;
+            this.round = round;
+        }
+    }
+
+    /** 场景快照（测试与运行时共用）。 */
+    static final class Fp {
+        final String pkg;
+        final int state;
+        final long position;
+        final long updated;
+
+        Fp(String pkg, int state, long position, long updated) {
+            this.pkg = pkg == null ? "" : pkg;
+            this.state = state;
+            this.position = position;
+            this.updated = updated;
+        }
+    }
+
+    /** 恢复时的位置容差：播放器在暂停瞬间上报的 position 有几十毫秒抖动。 */
+    static final long POS_TOLERANCE_MS = 2000L;
+
+    /**
+     * 这个会话是否仍是“我们暂停的那一个、且此后没被动过”。
+     * 三个条件缺一不可：暂停态、位置一致、最后更新时间一致。
+     */
+    static boolean ownedByUs(Owned o, Fp now) {
+        if (o == null || now == null) return false;
+        if (!o.pkg.equals(now.pkg)) return false;
+        if (now.state != STATE_PAUSED) return false;
+        if (now.updated != o.updated) return false;
+        long d = now.position - o.position;
+        if (d < 0) d = -d;
+        return d <= POS_TOLERANCE_MS;
+    }
+
+    /** 同一轮里被再次看到仍是我们暂停的会话：保留名册，不重复发暂停、也不恢复。 */
+    static Owned adopt(Owned o, Fp now) {
+        if (!ownedByUs(o, now)) return null;
+        return new Owned(o.pkg, now.position, now.updated, o.atMs, o.round);
+    }
+
+    /**
+     * 名册里同一包可能有多条（多会话）。恢复只允许“唯一精确匹配”，
+     * 匹配到多条说明无法区分是哪一条，一律不恢复。
+     */
+    static int matchOwned(List<Owned> owned, String pkg, Fp now) {
+        if (owned == null || now == null) return -1;
+        int hit = -1;
+        for (int i = 0; i < owned.size(); i++) {
+            Owned o = owned.get(i);
+            if (o == null || !o.pkg.equals(pkg)) continue;
+            if (!ownedByUs(o, now)) continue;
+            if (hit >= 0) return -1;   // 歧义 -> 放弃
+            hit = i;
+        }
+        return hit;
+    }
+
+    /** 名册持久化：package|position|updated|atMs|round，一行一条。 */
+    static String encode(List<Owned> owned) {
+        if (owned == null || owned.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder();
+        for (Owned o : owned) {
+            if (o == null || o.pkg.isEmpty()) continue;
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(o.pkg).append('|').append(o.position).append('|')
+                    .append(o.updated).append('|').append(o.atMs).append('|')
+                    .append(o.round);
+        }
+        return sb.toString();
+    }
+
+    static List<Owned> decode(String raw) {
+        List<Owned> out = new ArrayList<Owned>();
+        if (raw == null || raw.isEmpty()) return out;
+        for (String line : raw.split("\n")) {
+            if (line == null || line.isEmpty()) continue;
+            String[] f = line.split("\\|");
+            if (f.length != 5) continue;
+            try {
+                out.add(new Owned(f[0], Long.parseLong(f[1]), Long.parseLong(f[2]),
+                        Long.parseLong(f[3]), Integer.parseInt(f[4])));
+            } catch (NumberFormatException ignored) {
+                // 坏行直接丢弃：宁可少恢复，也不能按错误指纹去播放
+            }
+        }
+        return out;
+    }
+
+    /** 崩溃恢复窗口：超过这个时长（从暂停时刻算）不再自动恢复。 */
+    static final long RECOVER_MAX_AGE_MS = 6L * 3600L * 1000L;
+
+    static boolean tooOldToRecover(Owned o, long nowMs) {
+        return o == null || nowMs - o.atMs > RECOVER_MAX_AGE_MS;
+    }
+
+    private MediaGuardCore() {
+    }
+}

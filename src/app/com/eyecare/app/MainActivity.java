@@ -14127,15 +14127,17 @@ public class MainActivity extends Activity {
             appIcon.setImageResource(R.drawable.ic_app);
         }
         hero.addView(appIcon, new LinearLayout.LayoutParams(dp(64.0f), dp(64.0f)));
+        LinearLayout nameRow = new LinearLayout(this);
+        nameRow.setOrientation(0);
+        nameRow.setGravity(16);
         TextView name = tv("护眼助手", 17.0f, this.TITLE, true);
-        name.setPadding(0, dp(12.0f), 0, 0);
-        hero.addView(name);
+        name.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1.0f));
+        nameRow.addView(name);
         TextView ver = tv("v" + appVersionName(), 12.0f, this.BODY, false);
-        ver.setPadding(0, dp(4.0f), 0, 0);
-        hero.addView(ver);
-        TextView tag = tv("本地运行，不收集数据", 12.0f, this.BODY, false);
-        tag.setPadding(0, dp(6.0f), 0, 0);
-        hero.addView(tag);
+        nameRow.addView(ver);
+        LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(-1, -2);
+        nameLp.topMargin = dp(12.0f);
+        hero.addView(nameRow, nameLp);
         box.addView(hero);
 
         LinearLayout card = new LinearLayout(this);
@@ -14149,6 +14151,7 @@ public class MainActivity extends Activity {
         addAboutRow(card, "隐私政策", "", 3);
         addAboutRow(card, "意见反馈", "", 4);
         addAboutRow(card, "开源许可", "", 5);
+        addAboutRow(card, "诊断与日志", "", 6);
         addAboutRow(card, "给护眼助手点个 star", "", 2);
         box.addView(card);
 
@@ -14158,6 +14161,116 @@ public class MainActivity extends Activity {
         box.addView(foot);
 
         overlayShowPage(frame, false, null, "about");
+    }
+
+    private void openDiagPage() {
+        FrameLayout frame = new FrameLayout(this);
+        frame.setBackgroundColor(SCRIM);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(1);
+        box.setPadding(dp(16.0f), dp(14.0f), dp(16.0f), dp(12.0f));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(24.0f));
+        bg.setColor(this.CARD);
+        bg.setStroke(dp(1.0f), this.dark ? 536870911 : 335544320);
+        box.setBackground(bg);
+        frame.addView(box, new FrameLayout.LayoutParams(Ui.dialogW(this, 0.9f, 460.0f), -2, 17));
+
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(0);
+        head.setGravity(16);
+        TextView title = tv("诊断与日志", 17.0f, this.TITLE, true);
+        title.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1.0f));
+        head.addView(title);
+        FrameLayout close = new FrameLayout(this);
+        close.setContentDescription("关闭");
+        close.setBackground(ripple(0, 22.0f));
+        close.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { overlayCloseTop(); }
+        });
+        close.addView(icon(R.drawable.ic_close, this.BODY, 24.0f), new FrameLayout.LayoutParams(dp(24.0f), dp(24.0f), 17));
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(dp(44.0f), dp(44.0f));
+        clp.leftMargin = dp(8.0f);
+        head.addView(close, clp);
+        box.addView(head);
+
+        ScrollView sv = new ScrollView(this);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(1);
+        diagSection(content, "应用");
+        diagRow(content, "版本", appVersionName());
+        diagRow(content, "Android", android.os.Build.VERSION.RELEASE);
+        diagRow(content, "设备", android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL);
+        diagSection(content, "权限");
+        diagRow(content, "悬浮窗", Permissions.overlaySt(this).ok() ? "已开启" : "未开启");
+        diagRow(content, "无障碍", Permissions.a11ySt(this).ok() ? "已开启" : "未开启");
+        diagRow(content, "使用情况", Permissions.usageSt(this).ok() ? "已开启" : "未开启");
+        diagRow(content, "通知", Permissions.notifSt(this).ok() ? "已开启" : "未开启");
+        diagRow(content, "电池优化", Permissions.batterySt(this).ok() ? "已加入" : "未加入");
+        diagRow(content, "Shizuku", Shz.granted() ? "已授权" : (Shz.available() ? "已安装未授权" : "未安装"));
+        diagSection(content, "服务");
+        diagRow(content, "无障碍服务", A11yService.isAttached() ? "已连接" : (A11yService.isAlive() ? "已启动未连接" : "未运行"));
+        diagSection(content, "最近日志");
+        TextView log = tv(Dbg.tail(40), 11.5f, this.BODY, false);
+        log.setTypeface(android.graphics.Typeface.MONOSPACE);
+        log.setLineSpacing(dp(2.0f), 1.0f);
+        log.setPadding(dp(10.0f), dp(8.0f), dp(10.0f), dp(8.0f));
+        GradientDrawable logBg = new GradientDrawable();
+        logBg.setCornerRadius(dp(10.0f));
+        logBg.setColor(this.SOFT);
+        log.setBackground(logBg);
+        content.addView(log);
+        LinearLayout btns = new LinearLayout(this);
+        btns.setOrientation(0);
+        TextView copy = tv("复制日志", 14.0f, this.ACCENT, true);
+        copy.setGravity(17);
+        copy.setMinHeight(dp(44.0f));
+        copy.setBackground(ripple(this.SOFT, 12.0f));
+        copy.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                try {
+                    android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("log", Dbg.tail(200)));
+                    android.widget.Toast.makeText(MainActivity.this, "已复制", android.widget.Toast.LENGTH_SHORT).show();
+                } catch (Throwable ignored) { }
+            }
+        });
+        btns.addView(copy, new LinearLayout.LayoutParams(0, dp(44.0f), 1.0f));
+        TextView clear = tv("清空日志", 14.0f, this.BODY, true);
+        clear.setGravity(17);
+        clear.setMinHeight(dp(44.0f));
+        clear.setBackground(ripple(this.SOFT, 12.0f));
+        clear.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { Dbg.clear(); }
+        });
+        LinearLayout.LayoutParams clp2 = new LinearLayout.LayoutParams(0, dp(44.0f), 1.0f);
+        clp2.leftMargin = dp(8.0f);
+        btns.addView(clear, clp2);
+        LinearLayout.LayoutParams bp2 = new LinearLayout.LayoutParams(-1, -2);
+        bp2.topMargin = dp(12.0f);
+        content.addView(btns, bp2);
+        sv.addView(content);
+        box.addView(sv, new LinearLayout.LayoutParams(-1, dp(420.0f)));
+        overlayShowPage(frame, false, null, "diag");
+    }
+
+    private void diagSection(LinearLayout parent, String label) {
+        TextView t = tv(label, 12.0f, this.ACCENT, true);
+        t.setPadding(0, dp(12.0f), 0, dp(2.0f));
+        parent.addView(t);
+    }
+
+    private void diagRow(LinearLayout parent, String label, String value) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(0);
+        row.setGravity(16);
+        row.setMinimumHeight(dp(36.0f));
+        TextView l = tv(label, 14.0f, this.TITLE, false);
+        l.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1.0f));
+        row.addView(l);
+        TextView v = tv(value, 12.0f, this.BODY, false);
+        row.addView(v);
+        parent.addView(row);
     }
 
     private void addAboutRow(LinearLayout parent, String label, String value, final int action) {
@@ -14186,6 +14299,8 @@ public class MainActivity extends Activity {
                     showWritePage();
                 } else if (action == 5) {
                     showAboutInfo("开源许可", "MIT 许可证\n\n版权所有 (c) 2026 护眼助手\n\n特此免费授予任何获得本软件及相关文档文件（以下简称“软件”）副本的人不受限制地处理本软件的权利，包括但不限于使用、复制、修改、合并、发布、分发、再许可和/或销售本软件副本的权利，并允许获得本软件的人这样做，但须符合以下条件：\n\n上述版权声明和本许可声明应包含在本软件的所有副本或主要部分中。\n\n本软件按“原样”提供，不附带任何明示或暗示的担保，包括但不限于适销性、特定用途适用性和不侵权的担保。在任何情况下，作者或版权持有人均不对任何索赔、损害或其他责任负责，无论是在合同诉讼、侵权诉讼还是其他诉讼中，均由本软件或本软件的使用或其他交易引起、产生或与之相关。\n\n——\n\n护眼助手：MIT License\nAndroidX、Material Components：Apache License 2.0", null, false);
+                } else if (action == 6) {
+                    openDiagPage();
                 }
             }
         });

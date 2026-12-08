@@ -180,6 +180,8 @@ public class ReminderService extends android.app.Service {
     public void onCreate() {
         super.onCreate();
         Dbg.install(this);
+        // 上次进程在休息中被杀掉时，媒体可能还停着：指纹没变就补恢复。
+        try { com.eyecare.app.MediaGuard.recover(this); } catch (java.lang.Throwable ignored) { }
         createChannel();
         try {
             android.app.NotificationManager notificationManager = (android.app.NotificationManager) getSystemService("notification");
@@ -419,7 +421,14 @@ public class ReminderService extends android.app.Service {
         // 用户先看到页面，暂停动作随后发生；若浮窗被拒绝/秒关，ticking=false，绝不补启动。
         boolean shown = showNow(cfgShow, pkgShow, tsShow);
         if (shown && this.ticking && configLoad.pauseMedia) {
-            com.eyecare.app.MediaCtrl.start(this, strResolve, java.lang.Math.max(BK_MIN, configLoad.breakSec), fgSnap);
+            int breakSec = java.lang.Math.max(BK_MIN, configLoad.breakSec);
+            // 有通知使用权时走严格路径：只碰此刻在播放的会话，暂停后记指纹，
+            // 休息结束只恢复指纹没变的那几条；不发全局媒体键。
+            if (com.eyecare.app.MediaGuard.available(this)) {
+                com.eyecare.app.MediaGuard.begin(this, breakSec);
+            } else {
+                com.eyecare.app.MediaCtrl.start(this, strResolve, breakSec, fgSnap);
+            }
         }
     }
 
@@ -440,6 +449,7 @@ public class ReminderService extends android.app.Service {
             @Override // com.eyecare.app.Overlay.Callback
             public void onFinish(boolean z, int i) {
                 com.eyecare.app.ReminderService.this.ticking = false;
+                com.eyecare.app.MediaGuard.end();
                 com.eyecare.app.MediaCtrl.stop();
                 com.eyecare.app.HistRow histRow3 = new com.eyecare.app.HistRow();
                 histRow3.ts = jCurrentTimeMillis;
@@ -464,6 +474,7 @@ public class ReminderService extends android.app.Service {
         })) {
             android.util.Log.w(TAG, "overlay rejected -> rollback");
             this.ticking = false;
+            com.eyecare.app.MediaGuard.end();
             com.eyecare.app.MediaCtrl.stop();
             com.eyecare.app.Settings.put(this, "breakStart", 0L);
             markTicked(com.eyecare.app.Config.load(this, null));
@@ -681,6 +692,8 @@ public class ReminderService extends android.app.Service {
         try { com.eyecare.app.Scheduler.cancelWatchdog(this); } catch (java.lang.Throwable ignored) { }
         this.h.removeCallbacksAndMessages(null);
         com.eyecare.app.Overlay.get().dismissEarly();
+        // 服务被系统回收时也必须把这一轮暂停的媒体放回去，不能留成永久暂停。
+        try { com.eyecare.app.MediaGuard.endSync(); } catch (java.lang.Throwable ignored) { }
         super.onDestroy();
     }
 }

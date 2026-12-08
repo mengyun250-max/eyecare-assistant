@@ -1,13 +1,13 @@
 {
-  "code": 721,
-  "name": "2.13.315",
-  "size": 370007,
-  "sha256": "99812ed8711b4c3b93c78197799d0b0d98f79364163a6da072bc1f9121888e83",
-  "notes": "· 关于页：移除“本地运行”小字，版本号右对齐；新增“诊断与日志”入口",
+  "code": 723,
+  "name": "2.13.317",
+  "size": 378198,
+  "sha256": "fae77e17df5718d9e79dab43d3714994ea05cdef2e57f3c986863fbd6695b89e",
+  "notes": "· 休息提醒：改为严格的媒体暂停/恢复（只暂停可控会话，按指纹恢复，不发全局媒体键）\n· 通话中不暂停、不恢复；结束前若被改动则放弃恢复\n· 崩溃/被系统结束后，下次启动按指纹补恢复",
   "apk": [
-    "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_721.apk",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_721.apk",
-    "https://cdn.jsdelivr.net/gh/mengyun250-max/eyecare-assistant@main/update/eye_care_usage_721.apk"
+    "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_723.apk",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_723.apk",
+    "https://cdn.jsdelivr.net/gh/mengyun250-max/eyecare-assistant@main/update/eye_care_usage_723.apk"
   ],
-  "url": "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_721.apk"
+  "url": "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_723.apk"
 }

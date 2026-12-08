@@ -103,6 +103,52 @@ public class Dbg {
         append(file, line, MAX);
     }
 
+    /** 日志尾部；供诊断页展示与复制。读不到就返回占位文本。 */
+    static String tail(int maxLines) {
+        if (file == null) {
+            return "(日志未初始化)";
+        }
+        synchronized (LOCK) {
+            java.io.FileInputStream in = null;
+            try {
+                in = new java.io.FileInputStream(file);
+                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    out.write(buf, 0, n);
+                }
+                String[] lines = out.toString("UTF-8").split("\n");
+                int from = Math.max(0, lines.length - maxLines);
+                StringBuilder b = new StringBuilder();
+                for (int i = from; i < lines.length; i++) {
+                    b.append(lines[i]).append('\n');
+                }
+                return b.length() == 0 ? "(暂无日志)" : b.toString();
+            } catch (Throwable t) {
+                return "(读取失败)";
+            } finally {
+                if (in != null) {
+                    try { in.close(); } catch (Throwable ignored) { }
+                }
+            }
+        }
+    }
+
+    static void clear() {
+        if (file == null) {
+            return;
+        }
+        synchronized (LOCK) {
+            try { file.delete(); } catch (Throwable ignored) { }
+        }
+    }
+
+    /** 日志文件路径（诊断页展示用） */
+    static String path() {
+        return file == null ? "" : file.getAbsolutePath();
+    }
+
     /** 追加写；max>0 且超限时先清空一次（只清不复制）。任何异常都吞掉，日志不能影响业务 */
     private static void append(File target, String text, long max) {
         if (target == null) {
