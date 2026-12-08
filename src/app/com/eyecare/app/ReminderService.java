@@ -322,7 +322,6 @@ public class ReminderService extends android.app.Service {
             android.util.Log.i(TAG, "tick skipped (overlay)");
             return;
         }
-        com.eyecare.app.MediaCtrl.stop();
         com.eyecare.app.Config configLoad = com.eyecare.app.Config.load(this, null);
         final long jCurrentTimeMillis = java.lang.System.currentTimeMillis();
         long jQuietEnd = com.eyecare.app.Config.quietEndAt(configLoad, jCurrentTimeMillis);
@@ -432,7 +431,7 @@ public class ReminderService extends android.app.Service {
             if (com.eyecare.app.MediaGuard.available(this)) {
                 com.eyecare.app.MediaGuard.begin(this, breakSec);
             } else {
-                com.eyecare.app.MediaCtrl.start(this, strResolve, breakSec, fgSnap);
+                android.util.Log.i(TAG, "media pause skipped (no notification access)");
             }
         }
     }
@@ -455,7 +454,6 @@ public class ReminderService extends android.app.Service {
             public void onFinish(boolean z, int i) {
                 com.eyecare.app.ReminderService.this.ticking = false;
                 com.eyecare.app.MediaGuard.end();
-                com.eyecare.app.MediaCtrl.stop();
                 com.eyecare.app.HistRow histRow3 = new com.eyecare.app.HistRow();
                 histRow3.ts = jCurrentTimeMillis;
                 histRow3.pkg = strResolve;
@@ -480,7 +478,6 @@ public class ReminderService extends android.app.Service {
             android.util.Log.w(TAG, "overlay rejected -> rollback");
             this.ticking = false;
             com.eyecare.app.MediaGuard.end();
-            com.eyecare.app.MediaCtrl.stop();
             com.eyecare.app.Settings.put(this, "breakStart", 0L);
             markTicked(com.eyecare.app.Config.load(this, null));
             if (this.loopPosted) {

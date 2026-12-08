@@ -1,13 +1,13 @@
 {
-  "code": 733,
-  "name": "2.13.327",
-  "size": 382292,
-  "sha256": "86906a319b4b786faa958900c95fcf8dfed719e846a3672d63fb0fcb4263ebdb",
-  "notes": "· 媒体暂停/恢复改用“声音真相”判定（dumpsys audio 的 deviceIds + audio_flinger 活跃轨），不再被抖音恒报 STOPPED 的会话状态误导\n· 会话暂停后先轮询声音收敛，已停住就不再补按键；同一个包每轮最多按一次媒体键，避免抖音把第二下当成“继续播放”\n· 恢复只恢复我们停过的媒体；仅在媒体键恰好落在目标包时才补一次播放键\n· 修复并发播放时只暂停一部分、休息结束只恢复一个应用的问题",
+  "code": 747,
+  "name": "2.13.341",
+  "size": 337237,
+  "sha256": "10807cc0bb9035cc31d724e06ba67ad15402d1e24e08ccd904355317e82dd33a",
+  "notes": "· 移除 Shizuku 依赖：媒体暂停/恢复只用通知监听（+无障碍权限），不再需要授权 Shizuku\n· 会话暂停后轮询系统声音确认，真安静就不再补按键；同一轮同一个包最多按一次键，避免抖音把第二下当成“继续播放”\n· 恢复只恢复我们停过的媒体；媒体键只发给当前持有媒体键的目标包\n· 本地系统视频播放器（会话状态异常、无法可靠恢复）按约定跳过，不暂停，避免把视频冻在暂停态\n· 修复并发播放时只暂停一部分、休息结束只恢复一个应用的问题",
   "apk": [
-    "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_733.apk",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_733.apk",
-    "https://cdn.jsdelivr.net/gh/mengyun250-max/eyecare-assistant@main/update/eye_care_usage_733.apk"
+    "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_747.apk",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_747.apk",
+    "https://cdn.jsdelivr.net/gh/mengyun250-max/eyecare-assistant@main/update/eye_care_usage_747.apk"
   ],
-  "url": "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_733.apk"
+  "url": "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_747.apk"
 }

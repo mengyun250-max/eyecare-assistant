@@ -165,10 +165,6 @@ public class MainActivity extends Activity {
         }
         // 从系统设置返回时窗口会重新获焦，比 onResume 更贴近"用户已经看到主页"这个时刻
         if (hasFocus && firstFocusDone) schedulePermRecheck(400, 2);
-        if (hasFocus && shizukuAwaitInstall) {
-            shizukuAwaitInstall = false;
-            if (col != null) render();
-        }
     }
 
     /** 系统尺寸（状态栏 / 导航栏）：Android 15+ 强制 edge-to-edge，得自己把安全区留出来 */
@@ -514,15 +510,6 @@ public class MainActivity extends Activity {
     private MediaCapability.Result mediaCap;
     /** 能力检测线程正在跑；用它防重复点击、并在按钮上显示“检测中…” */
     private boolean mediaCapChecking;
-    /** Shizuku 可选增强：下载/校验/安装状态 */
-    private long shizukuDlId = -1;
-    private long shizukuReadyId = -1;
-    private Dialog shizukuDlg;
-    private ProgressBar shizukuBar;
-    private TextView shizukuDlMsg;
-    private boolean shizukuVerifying;
-    private boolean shizukuAwaitInstall;
-    private boolean shizukuGuideShowing;
 
     @Override protected void onResume() {
         super.onResume();
@@ -8216,9 +8203,6 @@ public class MainActivity extends Activity {
         } else if (mediaCap.level == MediaCapability.Level.FULL) {
             label = "可用";
             color = Color.parseColor(dark ? "#8FD3A0" : "#2F7A46");
-        } else if (mediaCap.level == MediaCapability.Level.PARTIAL) {
-            label = "可用（通知控制）";
-            color = Color.parseColor(dark ? "#8FD3A0" : "#2F7A46");
         } else {
             label = "当前不可用";
             color = Color.parseColor("#C0504D");
@@ -8264,26 +8248,15 @@ public class MainActivity extends Activity {
         if (cap == null) {
             title = "媒体暂停：正在检测…";
             titleColor = BODY;
-            sub = "正在读取 Shizuku、通知监听与音频接口，完成后自动更新";
+            sub = "正在检测通知使用权，完成后自动更新";
         } else if (cap.level == MediaCapability.Level.FULL) {
             title = "媒体暂停：可用";
             titleColor = okColor;
-            sub = "Shizuku 已授权，音频与包名读取正常"
-                    + (cap.playing > 0 ? "；当前 " + cap.playing + " 个会话可暂停" : "");
-        } else if (cap.level == MediaCapability.Level.PARTIAL) {
-            title = "媒体暂停：可用（通知控制）";
-            titleColor = okColor;
-            if (!cfg.pauseMedia) {
-                sub = "通知监听已连接，打开上方主开关后生效；通知栏媒体可暂停";
-            } else {
-                sub = "通知监听已连接，通知栏媒体会暂停；前台视频应用会尽力兜底"
-                        + (cap.playing > 0
-                        ? "；当前 " + cap.playing + " 个会话正在播放"
-                        : "");
-            }
+            sub = "通知监听已连接，休息时会暂停正在播放的媒体"
+                    + (cap.playing > 0 ? "；当前 " + cap.playing + " 个会话正在播放" : "");
         } else {
             boolean lost = cfg.pauseMedia;
-            title = lost ? "已开启，当前不可用" : "暂不可用：需要 Shizuku 或通知使用权";
+            title = lost ? "已开启，当前不可用" : "暂不可用：需要通知使用权";
             titleColor = badColor;
             sub = lost ? ("媒体暂停不可用：" + cap.reason) : cap.reason;
         }
@@ -8293,8 +8266,6 @@ public class MainActivity extends Activity {
         subTv.setAlpha(0.78f);
         subTv.setPadding(dp(10), dp(8), 0, 0);
         c3.addView(subTv);
-
-        addShizukuSection(c3, cap, cfg);
 
         // FULL 不需要检测入口；PARTIAL/NONE（以及首次还没结果时）都允许手动重测。
         if (cap == null || cap.level == MediaCapability.Level.NONE) {
@@ -8316,628 +8287,6 @@ public class MainActivity extends Activity {
         }
     }
 
-
-    // ---- Shizuku 可选增强：只在媒体暂停详情里出现，不在首次启动打扰用户 ----
-
-    private static final String SHIZUKU_PKG = "moe.shizuku.privileged.api";
-    private static final String SHIZUKU_FILE = "Shizuku-13.6.0.apk";
-    private static final String SHIZUKU_SHA =
-            "6e273ab0e991c4e79bc8b1bbb9b9dd739ccac1a8712a541a214078886b7b790f";
-    private static final String SHIZUKU_CERT =
-            "268b5590e868fb08bae7e0ac413564cd1ff88f5ccff74af9dbd0dc918e30db30";
-    private static final String SHIZUKU_MIRROR =
-            "https://gh-proxy.com/https://github.com/RikkaApps/Shizuku/releases/download/"
-                    + "v13.6.0/shizuku-v13.6.0.r1086.2650830c-release.apk";
-    private static final String SHIZUKU_OFFICIAL =
-            "https://github.com/RikkaApps/Shizuku/releases/download/v13.6.0/"
-                    + "shizuku-v13.6.0.r1086.2650830c-release.apk";
-
-    private boolean shizukuLaunchable() {
-        try {
-            return getPackageManager().getLaunchIntentForPackage(SHIZUKU_PKG) != null;
-        } catch (Throwable t) {
-            return false;
-        }
-    }
-
-    private void openShizuku() {
-        try {
-            Intent i = getPackageManager().getLaunchIntentForPackage(SHIZUKU_PKG);
-            if (i != null) {
-                startActivity(i);
-                return;
-            }
-        } catch (Throwable ignored) { }
-        Toast.makeText(this, "未找到 Shizuku，请先下载安装", Toast.LENGTH_SHORT).show();
-    }
-
-    private void addShizukuSection(LinearLayout c3, MediaCapability.Result cap, Config cfg) {
-        if (cap == null || cap.level == MediaCapability.Level.FULL) return;
-        final boolean installed = shizukuLaunchable();
-        final boolean running = installed && Shz.available();
-        final boolean granted = running && Shz.granted();
-        final boolean ready = shizukuReadyId > 0;
-        final boolean downloading = shizukuDlId > 0;
-        String status;
-        if (shizukuVerifying) status = "校验中";
-        else if (granted) status = "已启用";
-        else if (installed && running) status = "未启用";
-        else if (installed) status = "未启动";
-        else if (downloading) status = "下载中";
-        else if (ready) status = "待安装";
-        else status = "可选";
-
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(8), 0, dp(2));
-        row.setBackground(ripple(CHIP, R_SMALL));
-        row.addView(tv("Shizuku 增强（可选）", FS_BODY_S, BODY, false),
-                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        row.addView(tv(status, FS_MICRO, BODY, false));
-        ImageView chev = icon(R.drawable.ic_chevron_down, BODY, 14);
-        chev.setRotation(-90f);
-        row.addView(chev);
-        row.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { showShizukuSheet(); }
-        });
-        c3.addView(row);
-    }
-
-    private void showShizukuSheet() {
-        if (isFinishing()) return;
-        final boolean installed = shizukuLaunchable();
-        final boolean running = installed && Shz.available();
-        final boolean granted = running && Shz.granted();
-        final boolean ready = shizukuReadyId > 0;
-        final boolean downloading = shizukuDlId > 0;
-        String status;
-        if (shizukuVerifying) status = "正在校验官方签名…";
-        else if (granted) status = "已启用";
-        else if (installed && running) status = "已安装，未启用";
-        else if (installed) status = "已安装，未启动";
-        else if (downloading) status = "正在下载…";
-        else if (ready) status = "已下载，待安装";
-        else status = "未启用";
-
-        final Dialog d = new Dialog(this);
-        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(20), dp(16), dp(20), dp(12));
-        box.setBackground(bg(CARD, R_DIALOG));
-
-        LinearLayout head = new LinearLayout(this);
-        head.setOrientation(LinearLayout.HORIZONTAL);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        head.addView(tv("Shizuku 增强（可选）", FS_HEAD_S, TITLE, true),
-                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView close = tv("关闭", FS_CAPTION, ACCENT, false);
-        close.setPadding(dp(8), dp(4), 0, dp(4));
-        close.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { d.dismiss(); }
-        });
-        head.addView(close);
-        box.addView(head);
-
-        TextView body = tv(granted
-                ? "已启用；媒体暂停会优先走 Shizuku，通知控制仍作为兜底。"
-                : "不装也能正常使用；Shizuku 仅提升部分应用的媒体暂停兼容性。",
-                FS_CAPTION, BODY, false);
-        body.setPadding(0, dp(8), 0, 0);
-        box.addView(body);
-
-        TextView st = tv(status, FS_BODY_S, BODY, false);
-        st.setPadding(0, dp(10), 0, 0);
-        box.addView(st);
-
-        if (!installed) {
-            TextView path = tv("下载到 下载/" + SHIZUKU_FILE, FS_MICRO, BODY, false);
-            path.setPadding(0, dp(5), 0, 0);
-            box.addView(path);
-        }
-
-        String actionLabel = null;
-        Runnable action = null;
-        if (shizukuVerifying) {
-            actionLabel = "正在校验…";
-        } else if (downloading) {
-            actionLabel = "查看下载进度 ›";
-            action = new Runnable() {
-                @Override public void run() { d.dismiss(); showShizukuProgressDialog(); }
-            };
-        } else if (installed) {
-            if (!running) {
-                actionLabel = "打开 Shizuku ›";
-                action = new Runnable() {
-                    @Override public void run() { d.dismiss(); openShizuku(); }
-                };
-            } else if (!granted) {
-                actionLabel = "去授权 ›";
-                action = new Runnable() {
-                    @Override public void run() { d.dismiss(); requestShizukuPermission(); }
-                };
-            }
-        } else if (ready) {
-            actionLabel = "安装已下载 ›";
-            action = new Runnable() {
-                @Override public void run() {
-                    d.dismiss();
-                    installShizuku(shizukuReadyId);
-                }
-            };
-        } else {
-            actionLabel = "下载并安装 ›";
-            action = new Runnable() {
-                @Override public void run() { d.dismiss(); startShizukuDownload(false); }
-            };
-        }
-        if (actionLabel != null) {
-            TextView act = tv(actionLabel, FS_LABEL, ACCENT, true);
-            act.setGravity(Gravity.CENTER_VERTICAL);
-            act.setPadding(dp(2), dp(12), dp(2), dp(12));
-            act.setBackground(ripple(CHIP, R_SMALL));
-            if (action != null) {
-                final Runnable run = action;
-                act.setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View v) { run.run(); }
-                });
-            }
-            LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            alp.topMargin = dp(5);
-            box.addView(act, alp);
-        }
-
-        TextView help;
-        if (granted) {
-            help = tv("重新检测媒体能力", FS_DIAG, ACCENT, false);
-            help.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) {
-                    d.dismiss();
-                    detectMediaCapabilityNow();
-                }
-            });
-        } else {
-            help = tv("如何启用？", FS_DIAG, BODY, false);
-            help.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) {
-                    d.dismiss();
-                    showShizukuGuide();
-                }
-            });
-        }
-        help.setPadding(dp(2), dp(8), dp(2), dp(4));
-        box.addView(help);
-
-        d.setContentView(box);
-        Window w = d.getWindow();
-        if (w != null) {
-            w.setBackgroundDrawable(new ColorDrawable(0));
-            int width = Math.min(getResources().getDisplayMetrics().widthPixels - dp(40), dp(360));
-            w.setLayout(Math.max(dp(260), width), ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
-        d.show();
-    }
-
-    private void requestShizukuPermission() {
-        if (!Shz.available()) {
-            toastSaved("Shizuku 服务还没启动，先打开 Shizuku");
-            showShizukuGuide();
-            return;
-        }
-        try {
-            Shz.request(this, new Runnable() {
-                @Override public void run() {
-                    if (Shz.granted()) {
-                        toastSaved("Shizuku 已授权");
-                        refreshMediaCapability(true);
-                    } else {
-                        toastSaved("未获得授权，请在 Shizuku 中允许护眼助手");
-                    }
-                }
-            });
-        } catch (Throwable t) {
-            toastSaved("无法请求 Shizuku 授权：" + t.getMessage());
-        }
-    }
-
-    private void showShizukuGuide() {
-        if (shizukuGuideShowing || isFinishing()) return;
-        if (Shz.available() && Shz.granted()) return;
-        boolean installed = shizukuLaunchable();
-        boolean running = Shz.available();
-        shizukuGuideShowing = true;
-        String msg;
-        if (!installed) {
-            msg = "1. 下载并安装 Shizuku\n"
-                    + "2. 打开 Shizuku，按提示通过无线调试启动\n"
-                    + "3. 回到护眼助手，在 Shizuku 增强里点「去授权」\n\n"
-                    + "不装也能用通知控制，这一步只影响部分应用的兼容性。";
-        } else if (!running) {
-            msg = "1. 打开 Shizuku\n"
-                    + "2. 点「通过无线调试启动」，按提示配对\n"
-                    + "3. 回到护眼助手，在 Shizuku 增强里点「去授权」\n\n"
-                    + "没有无线调试环境时，也可以在 Shizuku 里用 root 启动。";
-        } else {
-            msg = "在 Shizuku 弹窗里点「允许」。\n\n"
-                    + "授权后，护眼助手会出现在 Shizuku 的应用列表。";
-        }
-        try {
-            AlertDialog.Builder b = new AlertDialog.Builder(this)
-                    .setTitle("如何启用 Shizuku 增强")
-                    .setMessage(msg)
-                    .setNegativeButton("关闭", null);
-            if (!installed) {
-                b.setPositiveButton(shizukuReadyId > 0 ? "安装已下载" : "下载并安装",
-                        new DialogInterface.OnClickListener() {
-                            @Override public void onClick(DialogInterface d, int w) {
-                                if (shizukuReadyId > 0) installShizuku(shizukuReadyId);
-                                else startShizukuDownload(false);
-                            }
-                        });
-            } else {
-                b.setPositiveButton("打开 Shizuku", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int w) { openShizuku(); }
-                });
-                if (!Shz.granted()) {
-                    b.setNeutralButton("去授权", new DialogInterface.OnClickListener() {
-                        @Override public void onClick(DialogInterface d, int w) {
-                            requestShizukuPermission();
-                        }
-                    });
-                }
-            }
-            AlertDialog dialog = b.create();
-            dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
-                @Override public void onDismiss(DialogInterface d) { shizukuGuideShowing = false; }
-            });
-            dialog.show();
-        } catch (Throwable t) {
-            shizukuGuideShowing = false;
-        }
-    }
-
-    private void startShizukuDownload(final boolean official) {
-        if (shizukuDlId > 0) {
-            showShizukuProgressDialog();
-            return;
-        }
-        DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
-        if (dm == null) {
-            toastSaved("系统下载服务不可用");
-            return;
-        }
-        try {
-            DownloadManager.Request req = new DownloadManager.Request(
-                    Uri.parse(official ? SHIZUKU_OFFICIAL : SHIZUKU_MIRROR));
-            req.setTitle("Shizuku 13.6.0");
-            req.setDescription("下载完成后会校验官方签名");
-            req.setAllowedOverMetered(true);
-            req.setAllowedOverRoaming(false);
-            req.setNotificationVisibility(
-                    DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-            req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, SHIZUKU_FILE);
-            shizukuDlId = dm.enqueue(req);
-            showShizukuProgressDialog();
-            uiH.postDelayed(shizukuPoll, 500);
-        } catch (Throwable t) {
-            showShizukuDownloadFailed(String.valueOf(t.getMessage()), official);
-        }
-    }
-
-    private final Runnable shizukuPoll = new Runnable() {
-        @Override public void run() {
-            long id = shizukuDlId;
-            if (id <= 0) return;
-            DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
-            if (dm == null) {
-                shizukuDlId = -1;
-                dismissShizukuDlg();
-                showShizukuDownloadFailed("系统下载服务不可用", false);
-                return;
-            }
-            Cursor c = null;
-            try {
-                c = dm.query(new DownloadManager.Query().setFilterById(id));
-                if (c != null && c.moveToFirst()) {
-                    int status = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
-                    long done = c.getLong(c.getColumnIndexOrThrow(
-                            DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
-                    long total = c.getLong(c.getColumnIndexOrThrow(
-                            DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
-                    if (status == DownloadManager.STATUS_SUCCESSFUL) {
-                        shizukuDlId = -1;
-                        if (shizukuBar != null) {
-                            shizukuBar.setIndeterminate(false);
-                            shizukuBar.setProgress(1000);
-                        }
-                        verifyShizuku(id);
-                        return;
-                    }
-                    if (status == DownloadManager.STATUS_FAILED) {
-                        int reason = c.getInt(c.getColumnIndexOrThrow(
-                                DownloadManager.COLUMN_REASON));
-                        shizukuDlId = -1;
-                        dismissShizukuDlg();
-                        showShizukuDownloadFailed("下载失败（" + reason + "）", false);
-                        return;
-                    }
-                    if (shizukuBar != null) {
-                        if (total > 0) {
-                            shizukuBar.setIndeterminate(false);
-                            shizukuBar.setProgress((int) Math.min(1000,
-                                    done * 1000L / total));
-                        } else {
-                            shizukuBar.setIndeterminate(true);
-                        }
-                    }
-                    if (shizukuDlMsg != null) {
-                        if (total > 0) {
-                            shizukuDlMsg.setText("正在下载… "
-                                    + (done * 100L / total) + "%");
-                        } else {
-                            shizukuDlMsg.setText("正在下载…");
-                        }
-                    }
-                }
-            } catch (Throwable ignored) {
-            } finally {
-                if (c != null) c.close();
-            }
-            if (shizukuDlId == id) uiH.postDelayed(this, 500);
-        }
-    };
-
-    private void showShizukuProgressDialog() {
-        if (shizukuDlg != null && shizukuDlg.isShowing()) return;
-        Dialog d = new Dialog(this);
-        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        d.setCanceledOnTouchOutside(false);
-
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(20), dp(16), dp(20), dp(14));
-        box.setBackground(bg(CARD, R_DIALOG));
-
-        box.addView(tv("下载 Shizuku", FS_H2, TITLE, true));
-        TextView msg = tv("准备下载…", FS_CAPTION, BODY, false);
-        msg.setPadding(0, dp(6), 0, dp(10));
-        box.addView(msg);
-
-        ProgressBar bar = new ProgressBar(this, null,
-                android.R.attr.progressBarStyleHorizontal);
-        bar.setMax(1000);
-        bar.setIndeterminate(true);
-        try {
-            bar.setProgressTintList(ColorStateList.valueOf(ACCENT));
-            bar.setProgressBackgroundTintList(ColorStateList.valueOf(TRACK));
-        } catch (Throwable ignored) { }
-        box.addView(bar, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(6)));
-
-        TextView path = tv("下载到 下载/" + SHIZUKU_FILE, FS_MICRO, BODY, false);
-        path.setPadding(0, dp(8), 0, 0);
-        box.addView(path);
-
-        TextView cancel = tv("取消下载", FS_CAPTION, ACCENT, true);
-        cancel.setGravity(Gravity.END);
-        cancel.setPadding(0, dp(12), 0, 0);
-        cancel.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                cancelShizukuDownload();
-            }
-        });
-        box.addView(cancel);
-
-        d.setContentView(box);
-        Window w = d.getWindow();
-        if (w != null) {
-            w.setBackgroundDrawable(new ColorDrawable(0));
-        }
-        d.setOnCancelListener(new DialogInterface.OnCancelListener() {
-            @Override public void onCancel(DialogInterface dialog) {
-                cancelShizukuDownload();
-            }
-        });
-        d.show();
-        if (w != null) {
-            w.setLayout(Ui.dialogW(this, 0.88f, 360), ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
-        shizukuDlg = d;
-        shizukuBar = bar;
-        shizukuDlMsg = msg;
-    }
-
-    private void dismissShizukuDlg() {
-        Dialog d = shizukuDlg;
-        shizukuDlg = null;
-        shizukuBar = null;
-        shizukuDlMsg = null;
-        if (d != null) {
-            try { d.dismiss(); } catch (Throwable ignored) { }
-        }
-    }
-
-    private void cancelShizukuDownload() {
-        long id = shizukuDlId;
-        shizukuDlId = -1;
-        if (id > 0) {
-            try {
-                DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
-                if (dm != null) dm.remove(id);
-            } catch (Throwable ignored) { }
-        }
-        dismissShizukuDlg();
-        render();
-    }
-
-    private void verifyShizuku(final long id) {
-        shizukuVerifying = true;
-        if (shizukuDlMsg != null) shizukuDlMsg.setText("正在校验官方签名…");
-        if (shizukuBar != null) {
-            shizukuBar.setIndeterminate(true);
-        }
-        new Thread(new Runnable() {
-            @Override public void run() {
-                String error;
-                File cache = new File(getCacheDir(), "shizuku-verify.apk");
-                try {
-                    DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
-                    Uri uri = dm == null ? null : dm.getUriForDownloadedFile(id);
-                    if (uri == null) throw new IllegalStateException("下载文件不可读");
-                    String hash;
-                    MessageDigest md = MessageDigest.getInstance("SHA-256");
-                    InputStream in = getContentResolver().openInputStream(uri);
-                    if (in == null) throw new IllegalStateException("下载文件不可读");
-                    FileOutputStream out = new FileOutputStream(cache);
-                    try {
-                        byte[] buf = new byte[8192];
-                        int n;
-                        while ((n = in.read(buf)) > 0) {
-                            md.update(buf, 0, n);
-                            out.write(buf, 0, n);
-                        }
-                    } finally {
-                        try { in.close(); } catch (Throwable ignored) { }
-                        try { out.close(); } catch (Throwable ignored) { }
-                    }
-                    hash = hex(md.digest());
-                    if (!SHIZUKU_SHA.equals(hash)) {
-                        throw new IllegalStateException("SHA-256 不一致");
-                    }
-                    PackageInfo info = getPackageManager().getPackageArchiveInfo(
-                            cache.getAbsolutePath(), PackageManager.GET_SIGNATURES);
-                    if (info == null || !SHIZUKU_PKG.equals(info.packageName)) {
-                        throw new IllegalStateException("包名不一致");
-                    }
-                    Signature[] sigs = info.signatures;
-                    if (sigs == null || sigs.length == 0) {
-                        throw new IllegalStateException("安装包没有签名");
-                    }
-                    String cert = hex(MessageDigest.getInstance("SHA-256")
-                            .digest(sigs[0].toByteArray()));
-                    if (!SHIZUKU_CERT.equals(cert)) {
-                        throw new IllegalStateException("官方签名不一致");
-                    }
-                    error = null;
-                } catch (Throwable t) {
-                    error = String.valueOf(t.getMessage());
-                } finally {
-                    try { cache.delete(); } catch (Throwable ignored) { }
-                }
-                final String errMsg = error;
-                runOnUiThread(new Runnable() {
-                    @Override public void run() {
-                        shizukuVerifying = false;
-                        dismissShizukuDlg();
-                        if (errMsg != null) {
-                            showShizukuDownloadFailed("校验失败：" + errMsg, false);
-                        } else {
-                            shizukuReadyId = id;
-                            render();
-                            showShizukuInstallDialog(id);
-                        }
-                    }
-                });
-            }
-        }, "shizuku-verify").start();
-    }
-
-    private static String hex(byte[] data) {
-        StringBuilder sb = new StringBuilder(data.length * 2);
-        for (byte b : data) {
-            sb.append(String.format("%02x", b & 0xff));
-        }
-        return sb.toString();
-    }
-
-    private void showShizukuDownloadFailed(String reason, final boolean official) {
-        new AlertDialog.Builder(this)
-                .setTitle(official ? "官方下载失败" : "镜像下载失败")
-                .setMessage((reason == null || reason.length() == 0 ? "网络不可用" : reason)
-                        + "\n\n下载地址：下载/" + SHIZUKU_FILE)
-                .setPositiveButton(official ? "重试镜像" : "官方下载",
-                        new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int w) {
-                        startShizukuDownload(!official);
-                    }
-                })
-                .setNegativeButton("取消", null)
-                .show();
-    }
-
-    private void showShizukuInstallDialog(final long id) {
-        new AlertDialog.Builder(this)
-                .setTitle("Shizuku 已下载")
-                .setMessage("已校验官方签名。\n\n保存位置：下载/" + SHIZUKU_FILE
-                        + "\n\n安装后打开 Shizuku 并按提示授权，媒体暂停可覆盖更多应用。")
-                .setPositiveButton("安装", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int w) {
-                        installShizuku(id);
-                    }
-                })
-                .setNegativeButton("稍后", null)
-                .show();
-    }
-
-    private void installShizuku(long id) {
-        if (id <= 0) return;
-        try {
-            if (!getPackageManager().canRequestPackageInstalls()) {
-                shizukuAwaitInstall = true;
-                showUnknownSourceDialog();
-                return;
-            }
-            DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
-            Uri uri = dm == null ? null : dm.getUriForDownloadedFile(id);
-            if (uri == null) {
-                showManualInstall();
-                return;
-            }
-            Intent i = new Intent(Intent.ACTION_VIEW);
-            i.setDataAndType(uri, "application/vnd.android.package-archive");
-            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(i);
-        } catch (Throwable t) {
-            showManualInstall();
-        }
-    }
-
-    private void showUnknownSourceDialog() {
-        new AlertDialog.Builder(this)
-                .setTitle("允许安装未知应用")
-                .setMessage("安装 Shizuku 需要允许本应用安装未知来源应用。\n\n"
-                        + "文件位置：下载/" + SHIZUKU_FILE
-                        + "\n允许后返回，再点「安装已下载」即可。")
-                .setPositiveButton("去设置", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int w) {
-                        try {
-                            startActivity(new Intent(
-                                    android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                    Uri.parse("package:" + getPackageName())));
-                        } catch (Throwable t) {
-                            showManualInstall();
-                        }
-                    }
-                })
-                .setNegativeButton("手动安装", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int w) {
-                        showManualInstall();
-                    }
-                })
-                .show();
-    }
-
-    private void showManualInstall() {
-        new AlertDialog.Builder(this)
-                .setTitle("手动安装 Shizuku")
-                .setMessage("文件已下载到：\n下载/" + SHIZUKU_FILE
-                        + "\n\n请打开文件管理器，进入「下载」目录点击安装；"
-                        + "如果系统拦截，请允许安装未知来源应用。")
-                .setPositiveButton("知道了", null)
-                .show();
-    }
 
     void render() {
         edDump("render");
@@ -9155,11 +8504,8 @@ public class MainActivity extends Activity {
                 final boolean capCheck = mediaCapChecking || mediaCap == null;
                 final boolean capOff = mediaCap != null
                         && mediaCap.level == MediaCapability.Level.NONE;
-                final boolean capPart = mediaCap != null
-                        && mediaCap.level == MediaCapability.Level.PARTIAL;
                 String capLabel = capCheck ? "检测中"
-                        : capOff ? "需授权 ›"
-                        : capPart ? "可用（通知）" : "可用";
+                        : capOff ? "需授权 ›" : "可用";
                 int dotColor = capCheck ? BODY
                         : capOff ? Color.parseColor(dark ? "#F2C66D" : "#8A5A00")
                         : Color.parseColor(dark ? "#8FD3A0" : "#2F7A46");
@@ -9178,8 +8524,8 @@ public class MainActivity extends Activity {
                 }
                 TextView capTv = tv(capLabel, FS_MICRO, capOff ? dotColor : BODY, false);
                 capBox.addView(capTv);
-                // 状态小字始终可点：FULL/PARTIAL 时展开媒体暂停详情（里面才有
-                // Shizuku 增强与“去授权”入口），NONE 时同样展开看原因。
+                // 状态小字始终可点：可用时展开媒体暂停详情（会话数量、诊断），
+                // 不可用时同样展开看原因。
                 capBox.setBackground(ripple(0x00000000, R_SMALL));
                 capBox.setPadding(dp(4), dp(3), dp(6), dp(3));
                 if (!capCheck) {
@@ -9203,7 +8549,7 @@ public class MainActivity extends Activity {
                         // 能力不可用（NONE）时不允许新开启；已经开启的保留配置，仍可手动关闭。
                         b.setChecked(false);
                         Toast.makeText(MainActivity.this,
-                                "媒体暂停暂不可用：需要 Shizuku 或通知使用权",
+                                "媒体暂停暂不可用：需要通知使用权",
                                 Toast.LENGTH_SHORT).show();
                         return;
                     }
@@ -14209,7 +13555,7 @@ public class MainActivity extends Activity {
         diagRow(content, "使用情况", Permissions.usageSt(this).ok() ? "已开启" : "未开启");
         diagRow(content, "通知", Permissions.notifSt(this).ok() ? "已开启" : "未开启");
         diagRow(content, "电池优化", Permissions.batterySt(this).ok() ? "已加入" : "未加入");
-        diagRow(content, "Shizuku", Shz.granted() ? "已授权" : (Shz.available() ? "已安装未授权" : "未安装"));
+        diagRow(content, "Shizuku（无障碍）", Shz.granted() ? "已授权" : (Shz.available() ? "已安装未授权" : "未安装"));
         diagSection(content, "服务");
         diagRow(content, "无障碍服务", A11yService.isAttached() ? "已连接" : (A11yService.isAlive() ? "已启动未连接" : "未运行"));
         diagSection(content, "最近日志");
@@ -14296,7 +13642,7 @@ public class MainActivity extends Activity {
                 } else if (action == 2) {
                     openUrl("https://github.com/mengyun250-max/eyecare-assistant");
                 } else if (action == 3) {
-                    showAboutInfo("隐私政策", "护眼助手完全在本机运行，不收集、不上传任何个人数据。\n\n· 悬浮窗：只在休息提醒时显示覆盖层\n· 无障碍：只读取当前前台应用的包名，用于计时\n· 使用情况：统计前台应用与用眼时长\n· 通知：只在到点提醒时发送\n· Shizuku：用于增强媒体暂停，不读取其他数据\n\n更新检查只请求 GitHub 的版本清单和安装包，不上传设备信息。", null, false);
+                    showAboutInfo("隐私政策", "护眼助手完全在本机运行，不收集、不上传任何个人数据。\n\n· 悬浮窗：只在休息提醒时显示覆盖层\n· 无障碍：只读取当前前台应用的包名，用于计时\n· 使用情况：统计前台应用与用眼时长\n· 通知：只在到点提醒时发送\n· Shizuku：仅用于自动恢复无障碍服务，不读取其他数据\n\n更新检查只请求 GitHub 的版本清单和安装包，不上传设备信息。", null, false);
                 } else if (action == 4) {
                     showWritePage();
                 } else if (action == 5) {

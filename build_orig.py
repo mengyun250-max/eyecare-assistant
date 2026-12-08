@@ -499,8 +499,8 @@ def main():
         svc_xml, old_fl = a11yxml.set_flag(svc_xml, "accessibilityFlags", 0x43)
         exp_types, exp_flags, exp_timeout, exp_canret = 0x400020, 0x43, 0, 1
         cfg_id = "full-1"
-        print("a11y config: eventTypes 0x%x -> 0x%x, timeout %d -> 0, canRetrieve %d -> 1, flags 0x%x -> 0x43"
-              % (old_ev, exp_types, old_to, old_cr, old_fl))
+        print("a11y config: eventTypes 0x%x -> 0x%x, timeout %d -> 0, canRetrieve %d -> 1, flags 0x%x -> 0x43, canPerformGestures=%s"
+              % (old_ev, exp_types, old_to, old_cr, old_fl, False))
     _strs, _ress, _root = axmldec.parse(svc_xml)
     _attrs = {a["rawname"]: a["value"] for a in _root[0]["attrs"]}
     if (_attrs.get("accessibilityEventTypes") != exp_types
