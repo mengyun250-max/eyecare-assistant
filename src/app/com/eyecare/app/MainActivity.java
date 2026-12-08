@@ -9178,9 +9178,11 @@ public class MainActivity extends Activity {
                 }
                 TextView capTv = tv(capLabel, FS_MICRO, capOff ? dotColor : BODY, false);
                 capBox.addView(capTv);
-                if (capOff) {
-                    capBox.setBackground(ripple(0x00000000, R_SMALL));
-                    capBox.setPadding(dp(4), dp(3), dp(6), dp(3));
+                // 状态小字始终可点：FULL/PARTIAL 时展开媒体暂停详情（里面才有
+                // Shizuku 增强与“去授权”入口），NONE 时同样展开看原因。
+                capBox.setBackground(ripple(0x00000000, R_SMALL));
+                capBox.setPadding(dp(4), dp(3), dp(6), dp(3));
+                if (!capCheck) {
                     capBox.setOnClickListener(new View.OnClickListener() {
                         @Override public void onClick(View v) {
                             showMediaDetail = !showMediaDetail;

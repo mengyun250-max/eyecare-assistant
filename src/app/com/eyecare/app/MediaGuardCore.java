@@ -26,6 +26,9 @@ final class MediaGuardCore {
     static final int STATE_SKIPPING_TO_PREVIOUS = 9;
     static final int STATE_SKIPPING_TO_NEXT = 10;
 
+    /** 名册里的“只有声音归属、没有可信会话指纹”的哨兵值。 */
+    static final long AUDIO_ONLY = Long.MIN_VALUE;
+
     /** 暂停目标：只有“正在出声/即将出声”的会话才允许发暂停。 */
     static boolean shouldPause(int state) {
         return state == STATE_PLAYING || state == STATE_BUFFERING;
@@ -89,6 +92,22 @@ final class MediaGuardCore {
         if (o == null || now == null) return false;
         if (!o.pkg.equals(now.pkg)) return false;
         if (now.state != STATE_PAUSED) return false;
+        if (now.updated != o.updated) return false;
+        long d = now.position - o.position;
+        if (d < 0) d = -d;
+        return d <= POS_TOLERANCE_MS;
+    }
+
+    /**
+     * 恢复时的放宽匹配：暂停确认到恢复之间，播放器可能把状态从 PAUSED 重报成
+     * STOPPED/NONE（番茄常见），但 updated + position 没变，说明不是用户动过。
+     * 仍要求指纹一致；状态只允许“非播放态”，避免把重新播起来的会话再点一次。
+     */
+    static boolean resumeMatch(Owned o, Fp now) {
+        if (o == null || now == null) return false;
+        if (!o.pkg.equals(now.pkg)) return false;
+        if (now.state != STATE_PAUSED && now.state != STATE_STOPPED
+                && now.state != STATE_NONE) return false;
         if (now.updated != o.updated) return false;
         long d = now.position - o.position;
         if (d < 0) d = -d;

@@ -1,13 +1,13 @@
 {
-  "code": 726,
-  "name": "2.13.320",
-  "size": 378197,
-  "sha256": "cfca3711c88aa874b1622d9c957d361fa3d8c3cafc138e2346c793ed7d7f8762",
-  "notes": "· 休息提醒：仍按会话指纹暂停/恢复；并发播放时先恢复“被媒体键停住”的那个应用，再恢复其余，避免只起来一个\n· 会话级恢复与媒体键恢复各自按包校验（dumpsys audio 的 piid），不再用“系统是否有声音”当闸门\n· 通话中不暂停、不恢复；被改动或已消失的会话放弃恢复",
+  "code": 733,
+  "name": "2.13.327",
+  "size": 382292,
+  "sha256": "86906a319b4b786faa958900c95fcf8dfed719e846a3672d63fb0fcb4263ebdb",
+  "notes": "· 媒体暂停/恢复改用“声音真相”判定（dumpsys audio 的 deviceIds + audio_flinger 活跃轨），不再被抖音恒报 STOPPED 的会话状态误导\n· 会话暂停后先轮询声音收敛，已停住就不再补按键；同一个包每轮最多按一次媒体键，避免抖音把第二下当成“继续播放”\n· 恢复只恢复我们停过的媒体；仅在媒体键恰好落在目标包时才补一次播放键\n· 修复并发播放时只暂停一部分、休息结束只恢复一个应用的问题",
   "apk": [
-    "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_726.apk",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_726.apk",
-    "https://cdn.jsdelivr.net/gh/mengyun250-max/eyecare-assistant@main/update/eye_care_usage_726.apk"
+    "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_733.apk",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_733.apk",
+    "https://cdn.jsdelivr.net/gh/mengyun250-max/eyecare-assistant@main/update/eye_care_usage_733.apk"
   ],
-  "url": "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_726.apk"
+  "url": "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_733.apk"
 }
