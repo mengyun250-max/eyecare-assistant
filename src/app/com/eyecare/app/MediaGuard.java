@@ -1,5 +1,6 @@
 package com.eyecare.app;
 
+import android.app.KeyguardManager;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.media.AudioManager;
@@ -7,6 +8,7 @@ import android.media.session.MediaController;
 import android.media.session.PlaybackState;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.SystemClock;
 import android.view.KeyEvent;
 
@@ -51,6 +53,11 @@ public final class MediaGuard {
     /** 前台视频“按一次又起播”时，最多再补两轮。 */
     private static final long RETRY_BUDGET_MS = 3000L;
     private static final int RETRY_MAX = 3;
+    /** 媒体键暂停后等安静：本地播放器比会话暂停慢。 */
+    private static final long KEY_PAUSE_BUDGET_MS = 1200L;
+    /** 恢复前留给用户“刚关掉提醒页马上有动作”的观察窗。 */
+    private static final long KEY_OBSERVE_MS = 400L;
+    private static final long KEY_VERIFY_BUDGET_MS = 1200L;
 
     private static MediaGuard inst;
 
@@ -81,6 +88,8 @@ public final class MediaGuard {
     private boolean snapDone;
 
     private final List<MediaGuardCore.Owned> owned = new ArrayList<MediaGuardCore.Owned>();
+    /** 媒体键暂停时记下的“播放”控件屏幕中心（包名→坐标），恢复时直接点。 */
+    private final Map<String, int[]> keyTap = new HashMap<String, int[]>();
 
     static synchronized MediaGuard get() {
         if (inst == null) inst = new MediaGuard();
@@ -236,6 +245,48 @@ public final class MediaGuard {
             quiet = !musicActive(c);
         }
         return quiet;
+    }
+
+    /** 前台是本地播放器、会话又不可信时，唯一还能用的“暂停”通道。 */
+    private void sendMediaKeyPause() {
+        try {
+            AudioManager am = (AudioManager) app.getSystemService(Context.AUDIO_SERVICE);
+            if (am == null) return;
+            long t = SystemClock.uptimeMillis();
+            am.dispatchMediaKeyEvent(new KeyEvent(t, t,
+                    KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PAUSE, 0));
+            am.dispatchMediaKeyEvent(new KeyEvent(t, t + 1,
+                    KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PAUSE, 0));
+        } catch (Throwable t) {
+            Dbg.w(TAG, "media-key pause: " + t);
+        }
+    }
+
+    /** 除前台包外，是否还有会话明确在播（有就绝不能发全局媒体键，免得误伤）。 */
+    private static boolean anyOtherPlaying(Map<String, List<MediaController>> by, String pkg) {
+        for (Map.Entry<String, List<MediaController>> en : by.entrySet()) {
+            if (pkg != null && pkg.equals(en.getKey())) continue;
+            if (anySessionPlaying(en.getValue())) return true;
+        }
+        return false;
+    }
+
+    private static boolean screenOn(Context c) {
+        try {
+            PowerManager pm = (PowerManager) c.getSystemService(Context.POWER_SERVICE);
+            return pm != null && pm.isInteractive();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static boolean keyguardLocked(Context c) {
+        try {
+            KeyguardManager km = (KeyguardManager) c.getSystemService(Context.KEYGUARD_SERVICE);
+            return km != null && km.isKeyguardLocked();
+        } catch (Throwable t) {
+            return true;
+        }
     }
 
     private static Map<String, List<MediaController>> group(List<MediaController> list) {
@@ -434,6 +485,7 @@ public final class MediaGuard {
 
     private void pauseRound(int r) {
         long t0 = now();
+        keyTap.clear();
         List<MediaController> all = MediaCtrl.sessions(app);
         Map<String, List<MediaController>> by = group(all);
 
@@ -493,12 +545,33 @@ public final class MediaGuard {
 
         boolean quiet = waitQuiet(app, sentPkgs.isEmpty() ? 120L : 650L);
 
-        // 2) 系统还在响：前台视频这类“会话报 STOPPED”的，对它补一次 pause
+        // 2) 系统还在响：前台视频这类“会话报 STOPPED”的，先试 transport；本地播放器
+        //    不认 transport，再补一次受控媒体键。只发一次，确认安静后记“媒体键归属”。
+        String keyPkg = null;
+        boolean keyResumeReady = false;
         if (!quiet && fg != null && !adoptOnly.contains(fg)) {
             if (weirdSessionsOf(fg)) {
-                // 本地视频这类播放器：状态异常、不认 transport，按停后我们也恢复不了，
-                // 宁可不碰，避免用户看视频时被冻在暂停态。
-                Dbg.i(TAG, "GUARD pause skip local fg=" + name(fg) + " round=" + r);
+                if (!inCall(app) && !anyOtherPlaying(group(MediaCtrl.sessions(app)), fg)) {
+                    sendMediaKeyPause();
+                    quiet = waitQuiet(app, KEY_PAUSE_BUDGET_MS);
+                    if (quiet) {
+                        keyPkg = fg;
+                        keyResumeReady = waitPlayControl(fg, 700L);
+                        if (keyResumeReady) {
+                            int[] xy = A11yService.playControlCenter(fg);
+                            if (xy != null) keyTap.put(fg, xy);
+                            Dbg.i(TAG, "GUARD pause key bounds " + name(fg)
+                                    + " at=" + (xy == null ? "?" : (xy[0] + "," + xy[1])) + " round=" + r);
+                        }
+                        targetPkgs.add(fg);
+                        Dbg.i(TAG, "GUARD pause key fg=" + name(fg) + " quiet=true ready="
+                                + keyResumeReady + " round=" + r);
+                    } else {
+                        Dbg.i(TAG, "GUARD pause key fg=" + name(fg) + " quiet=false round=" + r);
+                    }
+                } else {
+                    Dbg.i(TAG, "GUARD pause key skip gate fg=" + name(fg) + " round=" + r);
+                }
             } else if (pauseSessionsOf(fg, sent, sentPkgs)) {
                 targetPkgs.add(fg);
                 Dbg.i(TAG, "GUARD pause fg=" + name(fg) + " sent=true round=" + r);
@@ -536,6 +609,21 @@ public final class MediaGuard {
         List<MediaGuardCore.Owned> added = new ArrayList<MediaGuardCore.Owned>();
         for (String pkg : targetPkgs) {
             boolean confirmed;
+            if (keyPkg != null && keyPkg.equals(pkg)) {
+                // 媒体键归属：只认“系统确实安静了”，没有会话指纹可存。
+                if (!quietNow) {
+                    fail++;
+                    if (detail.length() > 0) detail.append(',');
+                    detail.append(name(pkg)).append("=KEY_FAIL");
+                } else {
+                    added.add(new MediaGuardCore.Owned(pkg, 0L, MediaGuardCore.AUDIO_ONLY,
+                            nowMs, r, MediaGuardCore.SRC_KEY, keyResumeReady));
+                    ok++;
+                    if (detail.length() > 0) detail.append(',');
+                    detail.append(name(pkg)).append(keyResumeReady ? "=KEY_READY" : "=KEY_PAUSE_ONLY");
+                }
+                continue;
+            }
             if (adoptOnly.contains(pkg)) {
                 confirmed = quietNow;
             } else {
@@ -580,7 +668,8 @@ public final class MediaGuard {
         }
 
         Dbg.i(TAG, "GUARD pause sessions=" + describe(by) + " target=" + join(targetPkgs)
-                + " sent=" + sentPkgs.size() + " round=" + r);
+                + " sent=" + sentPkgs.size() + (keyPkg == null ? "" : " key=" + name(keyPkg))
+                + " round=" + r);
         long took = now() - t0;
         Dbg.i(TAG, "GUARD pause round=" + r + " took=" + took + "ms ok=" + ok + " fail=" + fail
                 + " audio=" + (musicActive(app) ? 1 : 0) + (quietNow ? " quiet=true" : " quiet=false")
@@ -686,6 +775,8 @@ public final class MediaGuard {
                 boolean missing = false;
                 for (MediaGuardCore.Owned o : entries) {
                     if (o == null || o.pkg == null) continue;
+                    // 媒体键暂停的播放器会话本就不在列表里，恢复靠记住的屏幕坐标，不用等会话上报。
+                    if (o.keyPaused()) continue;
                     List<MediaController> ps = by.get(o.pkg);
                     if (ps == null || ps.isEmpty()) { missing = true; break; }
                 }
@@ -704,6 +795,10 @@ public final class MediaGuard {
 
         for (MediaGuardCore.Owned o : entries) {
             if (o == null || o.pkg == null || o.pkg.isEmpty()) continue;
+            if (o.keyPaused()) {
+                resumeKey(o, r, attempted, skipped);
+                continue;
+            }
             List<MediaController> pkgSessions = by.get(o.pkg);
             if (anySessionPlaying(pkgSessions)) {
                 skipped.add(o.pkg);
@@ -791,6 +886,134 @@ public final class MediaGuard {
                 persistLocked();
             }
         }
+    }
+
+    /**
+     * 媒体键暂停的恢复：本地播放器不认控制器，只能在它自己的播放页上点“播放”。
+     * 四个条件缺一不可：仍是前台、屏幕亮且未锁、用户没动过、控件唯一。
+     */
+    private void resumeKey(MediaGuardCore.Owned o, int r,
+                           List<String> attempted, Set<String> skipped) {
+        String pkg = o.pkg;
+        String self = app == null ? null : app.getPackageName();
+        if (UserInput.touchedSince(pkg, o.atMs)) {
+            skipped.add(pkg);
+            Dbg.i(TAG, "GUARD resume key skip (user touched) " + name(pkg) + " round=" + r);
+            return;
+        }
+        if (inCall(app) || !screenOn(app) || keyguardLocked(app)) {
+            skipped.add(pkg);
+            Dbg.i(TAG, "GUARD resume key skip (screen/call) " + name(pkg) + " round=" + r);
+            return;
+        }
+        String fg = foreground(app);
+        if (fg == null || !pkg.equals(fg)) {
+            skipped.add(pkg);
+            Dbg.i(TAG, "GUARD resume key skip (fg=" + name(fg) + ") " + name(pkg) + " round=" + r);
+            return;
+        }
+        // 提醒页刚撤：先等我们自己的窗口真正从窗口列表消失（最多 150ms），然后立刻
+        // 点暂停时记住的“播放”坐标，不再固定等 400ms。用户最近 400ms 内动过则放弃。
+        if (self != null) {
+            A11yService.waitOwnWindowGone(self, 150L);
+        }
+        // UserInput 记录的是 System.currentTimeMillis()，这里必须用同一时钟；
+        // 之前误用 elapsedRealtime，导致“任何历史输入都算发生在 start 之后”。
+        long start = System.currentTimeMillis();
+        if (UserInput.anySince(start - KEY_OBSERVE_MS, self)) {
+            skipped.add(pkg);
+            Dbg.i(TAG, "GUARD resume key skip (user input) " + name(pkg) + " round=" + r
+                    + " last=" + UserInput.lastDesc());
+            return;
+        }
+        String f1 = foreground(app);
+        if (f1 == null || !pkg.equals(f1)) {
+            skipped.add(pkg);
+            Dbg.i(TAG, "GUARD resume key skip (fg=" + name(f1) + ") " + name(pkg) + " round=" + r);
+            return;
+        }
+        int[] snap = keyTap.get(pkg);
+        if (snap != null) {
+            Dbg.i(TAG, "GUARD resume key tap " + name(pkg) + " at=" + snap[0] + "," + snap[1]
+                    + " round=" + r);
+            boolean sent = A11yService.tapAt(pkg, snap[0], snap[1]);
+            boolean fast = sent && verifyPlaying(pkg);
+            Dbg.i(TAG, "GUARD resume key fast " + name(pkg) + " sent=" + sent
+                    + " ok=" + fast + " at=" + snap[0] + "," + snap[1] + " round=" + r);
+            if (fast) {
+                attempted.add(pkg);
+                return;
+            }
+        }
+        // 快路径没生效（或没记住坐标）：恢复时刻实时等“播放”按钮出现，只点唯一的那个。
+        boolean hasNode = A11yService.hasPlayControl(pkg);
+        long scanUntil = now() + 1200L;
+        while (!hasNode && now() < scanUntil) {
+            if (UserInput.anySince(start, self)) {
+                skipped.add(pkg);
+                Dbg.i(TAG, "GUARD resume key skip (user input) " + name(pkg) + " round=" + r
+                        + " last=" + UserInput.lastDesc());
+                return;
+            }
+            String f3 = foreground(app);
+            if (f3 == null || !pkg.equals(f3)) {
+                skipped.add(pkg);
+                Dbg.i(TAG, "GUARD resume key skip (fg changed) " + name(pkg) + " round=" + r);
+                return;
+            }
+            sleep(80L);
+            hasNode = A11yService.hasPlayControl(pkg);
+        }
+        if (!hasNode) {
+            skipped.add(pkg);
+            Dbg.i(TAG, "GUARD resume key no-node " + name(pkg) + " round=" + r
+                    + " wins=" + A11yService.describeWindows());
+            return;
+        }
+        Dbg.i(TAG, "GUARD resume key node ready=" + o.resumeReady + " " + name(pkg) + " round=" + r);
+        int rc = A11yService.clickPlayUnique(pkg);
+        if (rc == A11yService.CLICK_ALREADY) {
+            attempted.add(pkg);
+            Dbg.i(TAG, "GUARD resume key already-playing " + name(pkg) + " round=" + r);
+            return;
+        }
+        if (rc != A11yService.CLICK_OK) {
+            skipped.add(pkg);
+            Dbg.i(TAG, "GUARD resume key no-node rc=" + rc + " " + name(pkg) + " round=" + r);
+            return;
+        }
+        attempted.add(pkg);
+        boolean ok = verifyPlaying(pkg);
+        if (!ok && !UserInput.anySince(start, self)) {
+            int rc2 = A11yService.clickPlayUnique(pkg);
+            if (rc2 == A11yService.CLICK_ALREADY) {
+                ok = true;
+            } else if (rc2 == A11yService.CLICK_OK) {
+                ok = verifyPlaying(pkg);
+            }
+        }
+        Dbg.i(TAG, "GUARD resume key click " + name(pkg) + " ok=" + ok + " round=" + r);
+    }
+
+    /** 暂停后控件通常要等一二百毫秒才画出来，投票等一下再决定 resumeReady。 */
+    private static boolean waitPlayControl(String pkg, long budgetMs) {
+        long until = now() + Math.max(0L, budgetMs);
+        while (true) {
+            if (A11yService.hasPlayControl(pkg)) return true;
+            if (now() >= until) return false;
+            sleep(80L);
+        }
+    }
+
+    /** 点完之后：播放控件消失（翻成暂停或控件自动隐藏）或系统重新有声，都算恢复。 */
+    private boolean verifyPlaying(String pkg) {
+        long until = now() + KEY_VERIFY_BUDGET_MS;
+        while (now() < until) {
+            if (!A11yService.hasPlayControl(pkg)) return true;
+            if (musicActive(app)) return true;
+            sleep(80L);
+        }
+        return false;
     }
 
     // ---------------------------------------------------------------- 名册持久化

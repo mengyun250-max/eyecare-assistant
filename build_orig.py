@@ -493,20 +493,25 @@ def main():
         cfg_id = "minimal"
         print("a11y config: minimal (base xml unchanged)")
     else:
-        svc_xml, old_ev = a11yxml.set_flag(base_svc_xml, "accessibilityEventTypes", 0x400020)
+        svc_xml, old_ev = a11yxml.set_flag(base_svc_xml, "accessibilityEventTypes", 0x401023)
         svc_xml, old_to = a11yxml.set_flag(svc_xml, "notificationTimeout", 0)
         svc_xml, old_cr = a11yxml.set_flag(svc_xml, "canRetrieveWindowContent", 1)
         svc_xml, old_fl = a11yxml.set_flag(svc_xml, "accessibilityFlags", 0x43)
-        exp_types, exp_flags, exp_timeout, exp_canret = 0x400020, 0x43, 0, 1
-        cfg_id = "full-1"
+        exp_types, exp_flags, exp_timeout, exp_canret = 0x401023, 0x43, 0, 1
+        want_gesture = os.environ.get("EC_A11Y_GESTURE", "1").strip() == "1"
+        if want_gesture:
+            svc_xml = a11yxml.add_gesture(svc_xml)
+        exp_gesture = 1 if want_gesture else 0
+        cfg_id = "full-gesture" if want_gesture else "full-1"
         print("a11y config: eventTypes 0x%x -> 0x%x, timeout %d -> 0, canRetrieve %d -> 1, flags 0x%x -> 0x43, canPerformGestures=%s"
-              % (old_ev, exp_types, old_to, old_cr, old_fl, False))
+              % (old_ev, exp_types, old_to, old_cr, old_fl, want_gesture))
     _strs, _ress, _root = axmldec.parse(svc_xml)
     _attrs = {a["rawname"]: a["value"] for a in _root[0]["attrs"]}
     if (_attrs.get("accessibilityEventTypes") != exp_types
             or _attrs.get("notificationTimeout") != exp_timeout
             or int(_attrs.get("canRetrieveWindowContent") or 0) != exp_canret
-            or _attrs.get("accessibilityFlags") != exp_flags):
+            or _attrs.get("accessibilityFlags") != exp_flags
+            or int(_attrs.get("canPerformGestures") or 0) != exp_gesture):
         print("a11y config mismatch:", _attrs)
         sys.exit(1)
     gen_dir = T("build", "gen", "com", "eyecare", "app")

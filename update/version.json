@@ -1,13 +1,13 @@
 {
-  "code": 749,
-  "name": "2.13.343",
+  "code": 759,
+  "name": "2.13.353",
   "size": 341334,
-  "sha256": "36f858300715e197b20e71001d3e9662f446797c13169f51a3f19675e02085cb",
-  "notes": "· 前台快照过期修正：台帐为空时“沿用旧前台”最多 2.5 秒，过期改用使用记录重新判定，避免提醒落在旧前台时漏停\n· 过期兜底会排除本应用与桌面，不会把自身当播放应用\n· 移除 Shizuku 依赖：媒体暂停/恢复只用通知监听（+无障碍权限）\n· 会话暂停后轮询系统声音确认，真安静就不再补按键；同一轮同一个包最多按一次键，避免抖音把第二下当成“继续播放”\n· 恢复只恢复我们停过的媒体；本地系统视频播放器（会话状态异常、无法可靠恢复）按约定跳过",
+  "sha256": "64033196aeac215de7577fc97b448c764e922b3c01d68699d2ab961b193e5346",
+  "notes": "· 媒体暂停不再依赖 Shizuku：只用通知监听与无障碍权限\n· 本地视频播放器（不登记媒体会话）也能暂停：会话缺失但前台在播时，发一次媒体键\n· 恢复改用无障碍点它自己的“播放”按钮；提醒页撤掉后立刻点，不再等 400ms\n· 媒体键暂停的恢复不再等会话重新上报（省掉约 1.5s 延迟）\n· 用户最近 400ms 内有操作则放弃恢复；点完会确认真的在播",
   "apk": [
-    "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_749.apk",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_749.apk",
-    "https://cdn.jsdelivr.net/gh/mengyun250-max/eyecare-assistant@main/update/eye_care_usage_749.apk"
+    "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_759.apk",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_759.apk",
+    "https://cdn.jsdelivr.net/gh/mengyun250-max/eyecare-assistant@main/update/eye_care_usage_759.apk"
   ],
-  "url": "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_749.apk"
+  "url": "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_759.apk"
 }

@@ -29,6 +29,10 @@ final class MediaGuardCore {
     /** 名册里的“只有声音归属、没有可信会话指纹”的哨兵值。 */
     static final long AUDIO_ONLY = Long.MIN_VALUE;
 
+    /** 归属来源：会话级 pause / 单次媒体键 pause（本地播放器）。 */
+    static final int SRC_SESSION = 0;
+    static final int SRC_KEY = 1;
+
     /** 暂停目标：只有“正在出声/即将出声”的会话才允许发暂停。 */
     static boolean shouldPause(int state) {
         return state == STATE_PLAYING || state == STATE_BUFFERING;
@@ -49,20 +53,35 @@ final class MediaGuardCore {
                 || state == STATE_NONE || state == STATE_CONNECTING;
     }
 
-    /** 暂停之后已被我们收进名册的状态（会话级）。 */
+    /** 暂停之后已被我们收进名册的状态（会话级或媒体键级）。 */
     static final class Owned {
         final String pkg;
         final long position;
         final long updated;
         final long atMs;
         final int round;
+        /** SRC_SESSION：有会话指纹；SRC_KEY：只记包名，恢复走无障碍点按钮。 */
+        final int source;
+        /** 暂停确认那一刻是否找到唯一的“播放”节点；false 表示只暂停、不恢复。 */
+        final boolean resumeReady;
 
         Owned(String pkg, long position, long updated, long atMs, int round) {
+            this(pkg, position, updated, atMs, round, SRC_SESSION, false);
+        }
+
+        Owned(String pkg, long position, long updated, long atMs, int round,
+              int source, boolean resumeReady) {
             this.pkg = pkg == null ? "" : pkg;
             this.position = position;
             this.updated = updated;
             this.atMs = atMs;
             this.round = round;
+            this.source = source;
+            this.resumeReady = resumeReady;
+        }
+
+        boolean keyPaused() {
+            return source == SRC_KEY;
         }
     }
 
@@ -117,7 +136,8 @@ final class MediaGuardCore {
     /** 同一轮里被再次看到仍是我们暂停的会话：保留名册，不重复发暂停、也不恢复。 */
     static Owned adopt(Owned o, Fp now) {
         if (!ownedByUs(o, now)) return null;
-        return new Owned(o.pkg, now.position, now.updated, o.atMs, o.round);
+        return new Owned(o.pkg, now.position, now.updated, o.atMs, o.round,
+                o.source, o.resumeReady);
     }
 
     /**
@@ -137,7 +157,7 @@ final class MediaGuardCore {
         return hit;
     }
 
-    /** 名册持久化：package|position|updated|atMs|round，一行一条。 */
+    /** 名册持久化：package|position|updated|atMs|round|source|resumeReady，一行一条。 */
     static String encode(List<Owned> owned) {
         if (owned == null || owned.isEmpty()) return "";
         StringBuilder sb = new StringBuilder();
@@ -146,7 +166,8 @@ final class MediaGuardCore {
             if (sb.length() > 0) sb.append('\n');
             sb.append(o.pkg).append('|').append(o.position).append('|')
                     .append(o.updated).append('|').append(o.atMs).append('|')
-                    .append(o.round);
+                    .append(o.round).append('|').append(o.source).append('|')
+                    .append(o.resumeReady ? 1 : 0);
         }
         return sb.toString();
     }
@@ -157,10 +178,12 @@ final class MediaGuardCore {
         for (String line : raw.split("\n")) {
             if (line == null || line.isEmpty()) continue;
             String[] f = line.split("\\|");
-            if (f.length != 5) continue;
+            if (f.length < 5) continue;
             try {
+                int src = f.length >= 6 ? Integer.parseInt(f[5]) : SRC_SESSION;
+                boolean ready = f.length >= 7 && "1".equals(f[6]);
                 out.add(new Owned(f[0], Long.parseLong(f[1]), Long.parseLong(f[2]),
-                        Long.parseLong(f[3]), Integer.parseInt(f[4])));
+                        Long.parseLong(f[3]), Integer.parseInt(f[4]), src, ready));
             } catch (NumberFormatException ignored) {
                 // 坏行直接丢弃：宁可少恢复，也不能按错误指纹去播放
             }

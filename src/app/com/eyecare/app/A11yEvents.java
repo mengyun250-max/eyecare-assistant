@@ -18,6 +18,9 @@ import android.view.accessibility.AccessibilityEvent;
 final class A11yEvents {
     static final int TYPE_STATE = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED;
     static final int TYPE_WINDOWS = AccessibilityEvent.TYPE_WINDOWS_CHANGED;
+    static final int TYPE_CLICK = AccessibilityEvent.TYPE_VIEW_CLICKED;
+    static final int TYPE_LONG_CLICK = AccessibilityEvent.TYPE_VIEW_LONG_CLICKED;
+    static final int TYPE_SCROLL = AccessibilityEvent.TYPE_VIEW_SCROLLED;
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final long[] RETRY_MS = {120L, 240L, 480L};
@@ -51,6 +54,19 @@ final class A11yEvents {
         String pkg = pn == null ? null : pn.toString();
         String cls = str(e.getClassName());
         int win = e.getWindowId();
+
+        // 输入事件只记“谁碰了什么”，不进入前台判定：窗口台账已经负责前台，
+        // 这里多收三种事件只是为了让恢复逻辑知道用户是否刚动过手机。
+        if (type == TYPE_CLICK || type == TYPE_LONG_CLICK || type == TYPE_SCROLL) {
+            if (pkg != null) {
+                java.util.List<CharSequence> tx = e.getText();
+                String txt = (tx != null && !tx.isEmpty()) ? str(tx.get(0)) : "";
+                String desc = cls + " " + txt;
+                UserInput.note(pkg, desc);
+                Dbg.i("input", "ev=" + type + " pkg=" + pkg + " " + desc);
+            }
+            return;
+        }
 
         if (pkg == null) {
             if (type != TYPE_WINDOWS) {
