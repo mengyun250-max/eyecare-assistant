@@ -8682,7 +8682,6 @@ public class MainActivity extends Activity {
             stageLp.topMargin = dp(12);
             final TextView hint = tv("", 12.0f, BODY, false);
             hint.setGravity(Gravity.CENTER);
-            hint.setTag("forceRestHint");
             LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             hintLp.topMargin = dp(8);
@@ -10928,6 +10927,7 @@ public class MainActivity extends Activity {
 
         TextView hint = tv("双击关闭", 5.5f, hintC, false);
         hint.setMaxLines(1);
+        hint.setTag("forceRestHint");
         if (cfg.forceRest) hint.setVisibility(View.GONE);
         LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(-2, -2);
         hintLp.leftMargin = dp(4);
