@@ -10934,6 +10934,17 @@ public class MainActivity extends Activity {
         barRow.addView(hint, hintLp);
 
         box.addView(card, new FrameLayout.LayoutParams(-1, -1));
+        // 拟真卡在深色背景上容易和舞台融在一起，加 1dp 描边提升边界可见性
+        View edge = new View(this);
+        GradientDrawable edgeBg = new GradientDrawable();
+        edgeBg.setColor(0x00000000);
+        edgeBg.setCornerRadius(dp(12));
+        edgeBg.setStroke(dp(1), dark ? 0xFF50625A : 0xFFD7E0D9);
+        edge.setBackground(edgeBg);
+        edge.setClickable(false);
+        edge.setFocusable(false);
+        edge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        box.addView(edge, new FrameLayout.LayoutParams(-1, -1));
     }
 
     /** 预览的文字层位图；darkText=true 用在浅色的默认背景上。 */
@@ -12130,10 +12141,7 @@ public class MainActivity extends Activity {
             return "休息时暂停媒体播放";
         }
         if ("battery".equals(str)) {
-            if (VendorSettings.isVivo(this)) {
-                return "电池 › 后台耗电管理 › " + Util.appLabel(this, getPackageName());
-            }
-            return "防止后台计时被中断";
+            return "在系统设置中允许后台运行，避免计时被中断";
         }
         if ("alarm".equals(str)) {
             return "保证提醒准点触发";
