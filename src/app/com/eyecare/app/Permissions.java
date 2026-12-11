@@ -354,22 +354,66 @@ class Permissions {
     }
 
     /**
+     * 电池入口的唯一来源：vivo/iQOO 先应用信息（后台高耗电在 应用信息 → 电量），
+     * 厂商后台页只做退路；其他品牌保持原有白名单/厂商页顺序。
+     */
+    private static java.util.List<Intent> batteryIntents(Context c) {
+        java.util.List<Intent> out = new java.util.ArrayList<>();
+        Uri me = Uri.parse("package:" + c.getPackageName());
+        if (VendorSettings.isVivo(c)) {
+            out.add(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, me));
+            java.util.List<Intent> vendor = VendorSettings.exportedChain(c, VendorSettings.BACKGROUND);
+            if (vendor.isEmpty()) {
+                vendor = VendorSettings.chain(c, VendorSettings.BACKGROUND);
+            }
+            out.addAll(vendor);
+            for (Intent it : out) it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            return out;
+        }
+        Intent first = batteryFirst(c);
+        if (first != null) out.add(first);
+        Intent adv = new Intent("android.settings.VIEW_ADVANCED_POWER_USAGE_DETAIL", me);
+        if (hasBatteryWhitelist(c)) {
+            // 白名单已放行：先去厂商后台管理页（真正能改的地方），再退系统页
+            out.addAll(VendorSettings.chain(c, VendorSettings.BACKGROUND));
+            out.add(adv);
+            out.add(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+            out.add(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, me));
+        } else {
+            // 逐级退：本应用电池页 → 系统「允许后台运行」确认框 → 电池优化列表 → 应用详情
+            out.add(adv);
+            out.add(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, me));
+            out.add(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+            out.add(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, me));
+        }
+        for (Intent it : out) it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        return out;
+    }
+
+    /** 非 vivo 的首跳；保留原来的白名单/厂商页判断，不递归调用 jump()。 */
+    private static Intent batteryFirst(Context c) {
+        Uri pkgUri = Uri.parse("package:" + c.getPackageName());
+        Intent adv = new Intent("android.settings.VIEW_ADVANCED_POWER_USAGE_DETAIL", pkgUri);
+        if (hasBatteryWhitelist(c)) {
+            java.util.List<Intent> v = VendorSettings.chain(c, VendorSettings.BACKGROUND);
+            if (!v.isEmpty()) return v.get(0);
+            // 没有厂商页的机器（Pixel 等）：本应用电池页就是唯一相关的地方
+            return c.getPackageManager().resolveActivity(adv, 0) != null
+                    ? adv : new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+        }
+        Intent req = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkgUri);
+        if (c.getPackageManager().resolveActivity(req, 0) != null) return req;
+        if (c.getPackageManager().resolveActivity(adv, 0) != null) return adv;
+        return new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri);
+    }
+
+    /**
      * 跳转链：从最精确的目标开始，逐级退。Activity 不存在或 ROM 不认时调用方取下一个。
      * 顺序：专用页 → 列表页 → 应用详情页。
      */
     static java.util.List<Intent> chain(Context c, String key) {
         java.util.List<Intent> out = new java.util.ArrayList<>();
-        if ("battery".equals(key) && VendorSettings.isVivo(c)) {
-            // 厂商后台页优先，失败退应用信息页，不再先走应用信息。
-            out.addAll(VendorSettings.exportedChain(c, VendorSettings.BACKGROUND));
-            if (out.isEmpty()) {
-                out.addAll(VendorSettings.chain(c, VendorSettings.BACKGROUND));
-            }
-            out.add(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    Uri.parse("package:" + c.getPackageName())));
-            for (Intent it : out) it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            return out;
-        }
+        if ("battery".equals(key)) return batteryIntents(c);
         Intent first = jump(c, key);
         if (first != null) out.add(first);
         Uri me = Uri.parse("package:" + c.getPackageName());
@@ -377,21 +421,6 @@ class Permissions {
             case "usage":
                 out.add(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS));
                 out.add(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, me));
-                break;
-            case "battery":
-                if (hasBatteryWhitelist(c)) {
-                    // 白名单已放行：先去厂商后台管理页（真正能改的地方），再退系统页
-                    out.addAll(VendorSettings.chain(c, VendorSettings.BACKGROUND));
-                    out.add(new Intent("android.settings.VIEW_ADVANCED_POWER_USAGE_DETAIL", me));
-                    out.add(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
-                    out.add(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, me));
-                } else {
-                    // 逐级退：本应用电池页 → 系统「允许后台运行」确认框 → 电池优化列表 → 应用详情
-                    out.add(new Intent("android.settings.VIEW_ADVANCED_POWER_USAGE_DETAIL", me));
-                    out.add(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, me));
-                    out.add(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
-                    out.add(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, me));
-                }
                 break;
             case "notif":
                 // 渠道页打不开（老 ROM）时的第一级退路：应用通知页。
@@ -419,6 +448,10 @@ class Permissions {
     }
 
     static Intent jump(Context c, String key) {
+        if ("battery".equals(key)) {
+            java.util.List<Intent> l = batteryIntents(c);
+            return l.isEmpty() ? null : l.get(0);
+        }
         Intent i;
         switch (key) {
             case "overlay":
@@ -470,41 +503,6 @@ class Permissions {
                     i = new Intent(Settings.ACTION_SETTINGS);
                 }
                 break;
-            case "battery": {
-                Uri pkgUri = Uri.parse("package:" + c.getPackageName());
-                if (VendorSettings.isVivo(c)) {
-                    // vivo 把「后台高耗电」放在应用信息的「电量」里；先到应用信息，避免厂商页乱跳。
-                    i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri);
-                    break;
-                }
-                // 两件事分开看：
-                //   系统电池优化白名单（isIgnoringBatteryOptimizations）—— 国产 ROM 上常常默认就是开的
-                //   厂商的后台管理（vivo「后台耗电管理」/ 小米「应用省电策略」）—— 真正掐后台的是这个
-                // 所以白名单已放行时，跳 AOSP 的「应用的电池使用情况」没有任何可做的事（那个开关
-                // 本来就是开的），必须跳厂商页；只有白名单还没给时，才去请求忽略电池优化。
-                Intent adv = new Intent("android.settings.VIEW_ADVANCED_POWER_USAGE_DETAIL", pkgUri);
-                if (hasBatteryWhitelist(c)) {
-                    java.util.List<Intent> v = VendorSettings.chain(c, VendorSettings.BACKGROUND);
-                    if (!v.isEmpty()) {
-                        i = v.get(0);
-                    } else {
-                        // 没有厂商页的机器（Pixel 等）：本应用电池页就是唯一相关的地方
-                        i = c.getPackageManager().resolveActivity(adv, 0) != null
-                                ? adv
-                                : new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
-                    }
-                } else {
-                    Intent req = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkgUri);
-                    if (c.getPackageManager().resolveActivity(req, 0) != null) {
-                        i = req;
-                    } else if (c.getPackageManager().resolveActivity(adv, 0) != null) {
-                        i = adv;
-                    } else {
-                        i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri);
-                    }
-                }
-                break;
-            }
             default:
                 i = new Intent(Settings.ACTION_SETTINGS);
         }

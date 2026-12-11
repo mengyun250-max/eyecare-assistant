@@ -143,6 +143,7 @@ public class MainActivity extends Activity {
     private boolean showCopy = false;
     private boolean showReminderSettings = false;
     private String previewNearName;      // 轮播当前停留页，重建时恢复
+    private PreviewCarousel previewCarousel; // forceRest 切换时只改提示，不整页重建
     private boolean showAdv = false;
     private boolean showPerm = false;
     private boolean showAllWl = false;
@@ -8328,6 +8329,7 @@ public class MainActivity extends Activity {
         restoreScrollY = -1;
         col.setBackgroundColor(BG);
         col.removeAllViews();
+        previewCarousel = null;
         final Config cfg = Config.load(this, null);   // 主页面只看设置与模板
 
         // 标题行
@@ -8618,7 +8620,7 @@ public class MainActivity extends Activity {
                     }
                     cfg.forceRest = v;
                     put("forceRest", v);
-                    render();
+                    if (previewCarousel != null) previewCarousel.applyForceRest(v);
                 }
             }));
             cRest.addView(forceRow);
@@ -8680,10 +8682,11 @@ public class MainActivity extends Activity {
             stageLp.topMargin = dp(12);
             final TextView hint = tv("", 12.0f, BODY, false);
             hint.setGravity(Gravity.CENTER);
+            hint.setTag("forceRestHint");
             LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             hintLp.topMargin = dp(8);
-            PreviewCarousel previewCarousel = new PreviewCarousel(
+            previewCarousel = new PreviewCarousel(
                     cfg, bgList, curName, hint, previewNow);
             FrameLayout previewStage = previewCarousel.build();
             stageLp.height = previewCarousel.stageHeight();
@@ -11277,6 +11280,14 @@ public class MainActivity extends Activity {
             if (lp.height != h) {
                 lp.height = h;
                 stage.setLayoutParams(lp);
+            }
+        }
+
+        /** 只改卡片预览里的“双击关闭”提示，保留轮播位置和输入焦点。 */
+        void applyForceRest(boolean forceRest) {
+            for (FrameLayout page : pages) {
+                View v = page.findViewWithTag("forceRestHint");
+                if (v != null) v.setVisibility(forceRest ? View.GONE : View.VISIBLE);
             }
         }
 
