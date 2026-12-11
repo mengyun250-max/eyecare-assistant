@@ -9015,8 +9015,6 @@ public class MainActivity extends Activity {
                 warnRow.addView(wt);
                 cAdv.addView(warnRow);
                 cAdv.addView(tv("点开自己开，回来即刷新", FS_CAPTION, BODY, false));
-            } else {
-                cAdv.addView(tv("权限都已就绪，下面这些可按需开启", FS_CAPTION, BODY, false));
             }
             addPermRows(cAdv, P, P.miss > 0);
 
