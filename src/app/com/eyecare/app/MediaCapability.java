@@ -7,7 +7,7 @@ import android.media.session.PlaybackState;
 /**
  * 媒体暂停能力检测：只看通知使用权。
  *
- * <p>媒体暂停已经改成通知监听实现，不再需要 Shizuku、dumpsys 或音频轨道读取；
+ * <p>媒体暂停已经改成通知监听实现，不再需要外部 shell 服务、dumpsys 或音频轨道读取；
  * 因此这里只有“可用/不可用”两种结果，界面上也统一显示“可用”。
  */
 final class MediaCapability {

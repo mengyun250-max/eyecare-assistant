@@ -417,6 +417,7 @@ public class MainActivity extends Activity {
                 firstFocusDone = true;   // 跳过开屏那次强制归顶
             }
         }
+        checkLastExit();
         render();
         maybeAskNotificationPermission();
         maybeCheckUpdate();
@@ -470,6 +471,32 @@ public class MainActivity extends Activity {
         }
     }
 
+    /**
+     * 冷启动读一次上次退出：系统/清理器 force-stop 时写日志，供排查使用。
+     * 不做 UI 提示；API 30 以下直接跳过。
+     */
+    private void checkLastExit() {
+        if (android.os.Build.VERSION.SDK_INT < 30) return;
+        try {
+            android.app.ActivityManager am =
+                    (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
+            if (am == null) return;
+            java.util.List<android.app.ApplicationExitInfo> list =
+                    am.getHistoricalProcessExitReasons(getPackageName(), 0, 1);
+            if (list == null || list.isEmpty()) return;
+            android.app.ApplicationExitInfo info = list.get(0);
+            if (info.getReason() != android.app.ApplicationExitInfo.REASON_USER_REQUESTED) return;
+            long ts = info.getTimestamp();
+            long seen = Settings.prefs(this).getLong("exitLoggedTs", 0L);
+            if (ts <= seen) return;
+            Settings.put(this, "exitLoggedTs", ts);
+            Dbg.i("eyecare-exit", "last user-requested exit ts=" + ts
+                    + " desc=" + info.getDescription());
+        } catch (Throwable t) {
+            Dbg.w("eyecare-exit", "read exit info failed: " + t);
+        }
+    }
+
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
@@ -520,7 +547,7 @@ public class MainActivity extends Activity {
         if (cfg.enabled) ReminderService.start(this);
         // 回到页面时刷新一次媒体暂停能力（10s 缓存内直接复用；不后台定时轮询）
         if (!"notify".equals(cfg.mode)) refreshMediaCapability(false);
-        // 判定改成读无障碍节点文案（抖音的"暂停视频/播放视频"），
+        // 判定改成读无障碍节点文案（视频的"暂停视频/播放视频"），
         // 不再需要录音与投屏授权，这里不再弹授权框。
         A11yKeeper.tickAsync(this);   // 回来就顺手修一次无障碍（没权限时它自己跳过）
         applyHideRecents(cfg.hideRecent);
@@ -8591,6 +8618,7 @@ public class MainActivity extends Activity {
                     }
                     cfg.forceRest = v;
                     put("forceRest", v);
+                    render();
                 }
             }));
             cRest.addView(forceRow);
@@ -8617,7 +8645,8 @@ public class MainActivity extends Activity {
             final String curName = previewNearName != null ? previewNearName
                     : (cfg.bgCurrent == null ? "" : cfg.bgCurrent);
             final String styleNow = cfg.uiStyle == null ? "full" : cfg.uiStyle;
-            final boolean hasAdjust = "full".equals(styleNow) || !bgList.isEmpty();
+            final String previewNow = previewStyleOf(cfg);
+            final boolean hasAdjust = true;
 
             // 整页/卡片：分段放标题行右侧，和预览不再抢一条水平线
             LinearLayout styleSeg = new LinearLayout(this);
@@ -8654,7 +8683,11 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             hintLp.topMargin = dp(8);
-            c9.addView(new PreviewCarousel(cfg, bgList, curName, hint).build(), stageLp);
+            PreviewCarousel previewCarousel = new PreviewCarousel(
+                    cfg, bgList, curName, hint, previewNow);
+            FrameLayout previewStage = previewCarousel.build();
+            stageLp.height = previewCarousel.stageHeight();
+            c9.addView(previewStage, stageLp);
             c9.addView(hint, hintLp);
 
             // 两个动作等宽并排：短词不再被拉成通栏
@@ -8744,6 +8777,38 @@ public class MainActivity extends Activity {
             ctrlsBox[0] = ctrls;
             final int chipPad = dp(11);
             final float chipSp = 11.5f;
+
+            // 预览样式：只改轮播预览，不改真实提醒页的 uiStyle。
+            LinearLayout pRow = new LinearLayout(this);
+            pRow.setOrientation(LinearLayout.HORIZONTAL);
+            pRow.setGravity(Gravity.CENTER_VERTICAL);
+            pRow.setPadding(0, dp(12), 0, 0);
+            TextView pLbl = tv("预览样式", FS_BODY_S, BODY, false);
+            pLbl.setLayoutParams(new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            pRow.addView(pLbl);
+            // 拟真 = 按当前真实提醒页（整页/卡片）拟真；图片 = 旧卡片预览，只显示背景图。
+            String[] pvStyles = {"real", "image"};
+            String[] pvNames = {"拟真", "图片"};
+            for (int i = 0; i < pvStyles.length; i++) {
+                final String pmode = pvStyles[i];
+                boolean on = pmode.equals(previewNow);
+                TextView ch = tv(pvNames[i], chipSp, on ? ACCENT_ON : BODY, on);
+                ch.setPadding(chipPad, dp(6), chipPad, dp(6));
+                ch.setBackground(ripple(on ? ACCENT : CHIP, R_CHIP));
+                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                clp.leftMargin = dp(5);
+                ch.setLayoutParams(clp);
+                ch.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        put("previewStyle", pmode);
+                        render();
+                    }
+                });
+                pRow.addView(ch);
+            }
+            ctrls.addView(pRow);
 
             // 显示内容：数字 / 标题 / 文案 三个独立多选，不再各占一行
             if ("full".equals(styleNow)) {
@@ -10628,11 +10693,48 @@ public class MainActivity extends Activity {
         	at jadx.core.dex.visitors.typeinference.TypeUpdate.apply(TypeUpdate.java:91)
         	... 5 more
         */
-    /** 提醒页缩略预览：整页按 76:169，卡片按图片比例，都收在 154dp 高以内。 */
+    /**
+     * 提醒页缩略预览：整页按 76:169；拟真卡片按原图比例自适应宽度，
+     * 竖图收窄到无左右留白，头图尽量控制在 300dp 高度预算内。
+     */
+
+    private int previewCardW() { return dp(168); }
+    private int previewCardMinW() { return dp(120); }
+    private int previewCardBodyH() { return dp(84); }
+    private int previewCardMinH() { return dp(132); }
+    private int previewCardMaxH() { return dp(300); }
+
+    /**
+     * 拟真预览卡：竖图收窄卡片，让头图在 300dp 高度预算内完整铺满；
+     * 极端竖图允许卡片超过 300dp，避免再用 FIT_CENTER 留白。
+     */
+    private int[] previewCardSize(java.io.File file) {
+        int body = previewCardBodyH();
+        int w = previewCardW();
+        int h = previewCardMinH();
+        if (file != null && file.exists()) {
+            android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            android.graphics.BitmapFactory.decodeFile(file.getAbsolutePath(), o);
+            if (o.outWidth > 0 && o.outHeight > 0) {
+                int maxHeader = previewCardMaxH() - body;
+                if (o.outHeight > o.outWidth) {
+                    int idealW = Math.round((float) maxHeader * o.outWidth / o.outHeight);
+                    w = Math.max(previewCardMinW(), Math.min(previewCardW(), idealW));
+                }
+                int header = Math.max(dp(32),
+                        Math.round((float) w * o.outHeight / o.outWidth));
+                h = header + body;
+            }
+        }
+        return new int[]{w, h};
+    }
+
     /** 提醒页卡片里的缩小预览：背景图/纯色 + 数字 + 标题 + 文案，按 Config 的排版参数绘制。 */
-    private FrameLayout reminderPreview(Config cfg, String bg, String bgName) {
+    private FrameLayout reminderPreview(Config cfg, String bg, String bgName, String style) {
         FrameLayout box = new FrameLayout(this);
-        boolean isCard = "card".equals(cfg.uiStyle);
+        boolean imageOnly = "image".equals(style);
+        boolean isCard = !imageOnly && "card".equals(cfg.uiStyle);
         int maxH = dp(isLandscape() ? 110 : 154);
         int maxW = Math.min(dp(272), Math.max(dp(120), Ui.wPx(this) - Ui.gutter(this) * 2 - dp(56)));
         boolean hasImg = "img".equals(bg) && bgName != null && !bgName.isEmpty();
@@ -10642,7 +10744,7 @@ public class MainActivity extends Activity {
         int w;
         int h;
         android.graphics.Bitmap cardBmp = null;
-        if (isCard) {
+        if (imageOnly) {
             w = dp(168);
             h = dp(132);
             if (hasImg) {
@@ -10668,6 +10770,11 @@ public class MainActivity extends Activity {
                     h = bh;
                 }
             }
+        } else if (isCard) {
+            int[] cardSize = previewCardSize(file);
+            w = cardSize[0];
+            h = cardSize[1];
+            if (hasImg) cardBmp = loadPreview(file, w);
         } else {
             h = maxH;
             w = Math.round((float) maxH * 76.0f / 169.0f);
@@ -10698,11 +10805,18 @@ public class MainActivity extends Activity {
             return box;
         }
 
-        if (isCard) {
+        if (imageOnly) {
+            // 图片预览就是旧卡片预览：保留图片比例，只显示背景图，不加文字层。
             ImageView iv = new ImageView(this);
             iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
             if (cardBmp != null) iv.setImageBitmap(cardBmp);
             box.addView(iv, new FrameLayout.LayoutParams(-1, -1));
+            roundClip(box, 14.0f);
+            return box;
+        }
+
+        if (isCard) {
+            buildCardPreview(box, cfg, cardBmp, w, h);
             roundClip(box, 14.0f);
             return box;
         }
@@ -10726,6 +10840,99 @@ public class MainActivity extends Activity {
         return box;
     }
 
+    /** 卡片样式下的拟真小卡：头图 + 标题/倒计时 + 文案 + 进度条。 */
+    private void buildCardPreview(FrameLayout box, Config cfg,
+                                  android.graphics.Bitmap bmp, int w, int h) {
+        int surface = dark ? 0xFF1E2421 : 0xFFFFFFFF;
+        int titleC = dark ? 0xFFEAF1EC : 0xFF1F2A24;
+        int textC = dark ? 0xFFA9B5AE : 0xFF5A645E;
+        int hintC = dark ? 0xFF8A958F : 0xFF7A847E;
+        int track = dark ? 0xFF39423D : 0xFFDFE5E1;
+        int accent = dark ? 0xFF5FBF8F : ACCENT;
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable cbg = new GradientDrawable();
+        cbg.setColor(surface);
+        cbg.setCornerRadius(dp(12));
+        card.setBackground(cbg);
+
+        int bodyH = previewCardBodyH();
+        int headH = Math.max(dp(32), h - bodyH);
+        FrameLayout header = new FrameLayout(this);
+        header.setBackgroundColor(surface);
+        ImageView iv = new ImageView(this);
+        iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        if (bmp != null) iv.setImageBitmap(bmp);
+        header.addView(iv, new FrameLayout.LayoutParams(-1, -1));
+        card.addView(header, new LinearLayout.LayoutParams(-1, headH));
+
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(9), dp(7), dp(9), dp(7));
+        card.addView(body, new LinearLayout.LayoutParams(-1, bodyH));
+
+        LinearLayout titleRow = new LinearLayout(this);
+        titleRow.setOrientation(LinearLayout.HORIZONTAL);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+        String titleText = cfg.title == null || cfg.title.isEmpty()
+                ? "让眼睛休息一下" : cfg.title;
+        TextView title = tv(titleText, 9.0f, titleC, true);
+        title.setMaxLines(1);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        titleRow.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView num = tv(String.valueOf(Math.max(5, cfg.breakSec)), 10.0f, titleC, true);
+        num.setIncludeFontPadding(false);
+        LinearLayout.LayoutParams numLp = new LinearLayout.LayoutParams(-2, -2);
+        numLp.leftMargin = dp(4);
+        titleRow.addView(num, numLp);
+        TextView unit = tv("秒", 5.5f, textC, false);
+        unit.setIncludeFontPadding(false);
+        LinearLayout.LayoutParams unitLp = new LinearLayout.LayoutParams(-2, -2);
+        unitLp.leftMargin = dp(1);
+        unitLp.bottomMargin = dp(2);
+        titleRow.addView(unit, unitLp);
+        body.addView(titleRow);
+
+        String msgText = cfg.message == null || cfg.message.isEmpty()
+                ? "放下手机，眺望远处，让眼睛和肩颈都放松一下。"
+                : cfg.message;
+        TextView msg = tv(msgText, 6.5f, textC, false);
+        msg.setLineSpacing(dp(1), 1f);
+        msg.setMaxLines(2);
+        msg.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams msgLp = new LinearLayout.LayoutParams(-1, -2);
+        msgLp.topMargin = dp(3);
+        body.addView(msg, msgLp);
+
+        LinearLayout barRow = new LinearLayout(this);
+        barRow.setOrientation(LinearLayout.HORIZONTAL);
+        barRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams barRowLp = new LinearLayout.LayoutParams(-1, -2);
+        barRowLp.topMargin = dp(5);
+        body.addView(barRow, barRowLp);
+
+        FrameLayout bar = new FrameLayout(this);
+        GradientDrawable tbg = new GradientDrawable();
+        tbg.setColor(track);
+        tbg.setCornerRadius(dp(1));
+        bar.setBackground(tbg);
+        View fill = new View(this);
+        fill.setBackgroundColor(accent);
+        bar.addView(fill, new FrameLayout.LayoutParams(
+                Math.max(dp(8), Math.min(w, Math.round(w * 0.55f))), dp(2)));
+        barRow.addView(bar, new LinearLayout.LayoutParams(0, dp(2), 1f));
+
+        TextView hint = tv("双击关闭", 5.5f, hintC, false);
+        hint.setMaxLines(1);
+        if (cfg.forceRest) hint.setVisibility(View.GONE);
+        LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(-2, -2);
+        hintLp.leftMargin = dp(4);
+        barRow.addView(hint, hintLp);
+
+        box.addView(card, new FrameLayout.LayoutParams(-1, -1));
+    }
+
     /** 预览的文字层位图；darkText=true 用在浅色的默认背景上。 */
     private android.graphics.Bitmap previewTextBitmap(Config cfg, int w, int h, boolean darkText) {
         int ink = darkText ? TITLE : -1;
@@ -10743,7 +10950,8 @@ public class MainActivity extends Activity {
             p.setTextSize(21.0f * scale * density);
             p.setTextAlign(android.graphics.Paint.Align.CENTER);
             android.graphics.Paint.FontMetrics fm = p.getFontMetrics();
-            canvas.drawText("20", (float) w * cfg.layNumX, cfg.layNumY * h - (fm.ascent + fm.descent) / 2.0f, p);
+            canvas.drawText(String.valueOf(Math.max(5, cfg.breakSec)),
+                    (float) w * cfg.layNumX, cfg.layNumY * h - (fm.ascent + fm.descent) / 2.0f, p);
         }
         StaticLayout titleLay = (cfg.fullTitle && cfg.layTitleShown)
                 ? previewLayout(cfg.title == null ? "" : cfg.title, 5.2f * scale, true, ink, alpha, innerW, density)
@@ -10787,18 +10995,25 @@ public class MainActivity extends Activity {
         return textBmp;
     }
 
+    /** 轮播预览样式：拟真跟随真实样式（整页/卡片），图片只显示背景图。 */
+    private static String previewStyleOf(Config cfg) {
+        return cfg != null && "image".equals(cfg.previewStyle) ? "image" : "real";
+    }
+
     private boolean isLandscape() {
         return getResources().getConfiguration().orientation
                 == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
     }
 
     /** 预览页尺寸（只探边界、不解码），与 reminderPreview 的取尺寸规则一致。 */
-    private int[] previewSize(Config cfg, File file) {
+    private int[] previewSize(Config cfg, File file, String style) {
         int maxH = dp(isLandscape() ? 110 : 154);
         int maxW = Math.min(dp(272), Math.max(dp(120), Ui.wPx(this) - Ui.gutter(this) * 2 - dp(56)));
         int w;
         int h;
-        if ("card".equals(cfg.uiStyle)) {
+        boolean imageOnly = "image".equals(style);
+        boolean isCard = !imageOnly && "card".equals(cfg.uiStyle);
+        if (imageOnly) {
             w = dp(168);
             h = dp(132);
             if (file != null && file.exists()) {
@@ -10819,6 +11034,10 @@ public class MainActivity extends Activity {
                     h = Math.max(dp(44), Math.min(maxH, h));
                 }
             }
+        } else if (isCard) {
+            int[] cardSize = previewCardSize(file);
+            w = cardSize[0];
+            h = cardSize[1];
         } else {
             h = maxH;
             w = Math.round((float) maxH * 76.0f / 169.0f);
@@ -10827,13 +11046,13 @@ public class MainActivity extends Activity {
     }
 
     /** 轮播第 0 页：默认背景的预览。整页模式按真实提醒页绘制；卡片模式用细边框 + 居中「默认」。 */
-    private FrameLayout defaultBgPreview(Config cfg, int w, int h) {
-        boolean isCard = "card".equals(cfg.uiStyle);
+    private FrameLayout defaultBgPreview(Config cfg, int w, int h, String style) {
+        boolean isFull = "real".equals(style) && !"card".equals(cfg.uiStyle);
         FrameLayout box = new FrameLayout(this);
         box.setLayoutParams(new LinearLayout.LayoutParams(w, h));
 
-        if (isCard) {
-            // 卡片模式：页面自身就是那一圈外框（SOFT 底 + 1dp 描边），这里不再加内框，
+        if (!isFull) {
+            // 卡片/图片模式：页面自身就是那一圈外框（SOFT 底 + 1dp 描边），这里不再加内框，
             // 只居中放「默认」两个字。
             TextView label = tv("无背景", 15.0f, dark ? 0xCCFFFFFF : 0x8C000000, false);
             box.addView(label, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
@@ -10867,6 +11086,7 @@ public class MainActivity extends Activity {
      */
     private final class PreviewCarousel {
         private final Config cfg;
+        private final String previewStyle;
         private final List<String> names = new ArrayList<String>();
         private final FrameLayout stage;
         private final CarouselScroll hsv;
@@ -10875,6 +11095,7 @@ public class MainActivity extends Activity {
         private final List<FrameLayout> pages = new ArrayList<FrameLayout>();
         private final int gap = dp(8);
         private final boolean hasPhotos;
+        private int maxPageH;
         private int applied;
         private boolean defaultHidden;
         private final TextView hint;
@@ -10882,8 +11103,10 @@ public class MainActivity extends Activity {
             @Override public void run() { snapTo(nearest(), true); }
         };
 
-        PreviewCarousel(Config cfg, List<File> list, String curName, TextView hint) {
+        PreviewCarousel(Config cfg, List<File> list, String curName, TextView hint,
+                        String previewStyle) {
             this.cfg = cfg;
+            this.previewStyle = previewStyle;
             this.hint = hint;
             names.add(null);
             for (int i = 0; i < list.size(); i++) names.add(list.get(i).getName());
@@ -10924,7 +11147,7 @@ public class MainActivity extends Activity {
                 // 卡片模式下默认页跟随第一张照片的长宽，整页模式仍是 76:169
                 int[] sz = previewSize(cfg, i == 0 && applied > 0
                         ? list.get(applied - 1)
-                        : (i == 0 && !list.isEmpty() ? list.get(0) : f));
+                        : (i == 0 && !list.isEmpty() ? list.get(0) : f), previewStyle);
                 FrameLayout page = new FrameLayout(MainActivity.this);
                 page.setClipChildren(false);
                 GradientDrawable pg = new GradientDrawable();
@@ -10936,6 +11159,7 @@ public class MainActivity extends Activity {
                 if (i < names.size() - 1) lp.rightMargin = gap;
                 row.addView(page, lp);
                 pages.add(page);
+                maxPageH = Math.max(maxPageH, sz[1]);
             }
 
             // 条件显示：有照片且当前正在用照片时，默认页不进入轮播
@@ -11036,6 +11260,26 @@ public class MainActivity extends Activity {
             }
         }
 
+        /** 轮播舞台高度跟随当前卡片，拟真卡片长高/变矮时不被裁也不留大块空区。 */
+        int stageHeight() { return pageH(applied); }
+
+        private int pageH(int i) {
+            if (i < 0 || i >= pages.size()) return Math.max(dp(132), maxPageH);
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) pages.get(i).getLayoutParams();
+            return Math.max(dp(132), lp.height);
+        }
+
+        private void applyStageHeight() {
+            if (stage == null) return;
+            ViewGroup.LayoutParams lp = stage.getLayoutParams();
+            if (lp == null) return;
+            int h = stageHeight();
+            if (lp.height != h) {
+                lp.height = h;
+                stage.setLayoutParams(lp);
+            }
+        }
+
         FrameLayout build() {
             ensureWindow(applied);
             updateHint();
@@ -11108,6 +11352,7 @@ public class MainActivity extends Activity {
         private void apply(int i) {
             if (i == applied) return;
             applied = i;
+            applyStageHeight();
             if (i == 0) {
                 put("breakBg", "", "bgAuto", "");
             } else {
@@ -11169,18 +11414,21 @@ public class MainActivity extends Activity {
             View pv;
             if (i == 0) {
                 if (hasPhotos) {
-                    if ("card".equals(cfg.uiStyle)) {
+                    boolean imageLike = "image".equals(previewStyle)
+                            || ("real".equals(previewStyle) && "card".equals(cfg.uiStyle));
+                    if (imageLike) {
                         LinearLayout.LayoutParams plp = (LinearLayout.LayoutParams) p.getLayoutParams();
-                        pv = defaultBgPreview(cfg, plp.width, plp.height);
+                        pv = defaultBgPreview(cfg, plp.width, plp.height, previewStyle);
                     } else {
                         int mh = dp(isLandscape() ? 110 : 154);
-                        pv = defaultBgPreview(cfg, Math.round(mh * 76.0f / 169.0f), mh);
+                        pv = defaultBgPreview(cfg, Math.round(mh * 76.0f / 169.0f), mh,
+                                previewStyle);
                     }
                 } else {
-                    pv = reminderPreview(cfg, "", "");
+                    pv = reminderPreview(cfg, "", "", previewStyle);
                 }
             } else {
-                pv = reminderPreview(cfg, "img", names.get(i));
+                pv = reminderPreview(cfg, "img", names.get(i), previewStyle);
             }
             p.addView(pv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT));
@@ -11655,7 +11903,7 @@ public class MainActivity extends Activity {
         if (!permState.alarm.ok()) {
             arrayList.add(new Object[]{"精确闹钟", permState.alarm, "alarm"});
         }
-        arrayList.add(new Object[]{"后台高耗电", permState.battery, "battery"});
+        arrayList.add(new Object[]{"允许后台高耗电", permState.battery, "battery"});
         Collections.sort(arrayList, new Comparator<Object[]>() { // from class: com.eyecare.app.MainActivity.260
             @Override // java.util.Comparator
             public int compare(Object[] objArr, Object[] objArr2) {
@@ -11854,7 +12102,7 @@ public class MainActivity extends Activity {
         Toast.makeText(this, str, 0).show();
     }
 
-    private static String permDesc(String str) {
+    private String permDesc(String str) {
         if ("notif".equals(str)) {
             return "到点提醒依赖此权限";
         }
@@ -11871,6 +12119,9 @@ public class MainActivity extends Activity {
             return "休息时暂停媒体播放";
         }
         if ("battery".equals(str)) {
+            if (VendorSettings.isVivo(this)) {
+                return "电池 › 后台耗电管理 › " + Util.appLabel(this, getPackageName());
+            }
             return "防止后台计时被中断";
         }
         if ("alarm".equals(str)) {
@@ -11905,6 +12156,12 @@ public class MainActivity extends Activity {
         } else if (i == 3) {
             color = Color.parseColor("#C0504D");
             charSequence = "被系统限制";
+        } else if (i == 4) {
+            color = Color.parseColor("#C08A28");
+            charSequence = "去设置";
+        } else if (i == 5) {
+            color = Color.parseColor("#C08A28");
+            charSequence = "已去设置";
         } else {
             color = Color.parseColor("#C0504D");
             charSequence = "未开启";
@@ -11919,6 +12176,10 @@ public class MainActivity extends Activity {
                 for (int i2 = 0; i2 < listChain.size(); i2++) {
                     try {
                         MainActivity.this.startActivity(listChain.get(i2));
+                        if ("battery".equals(str2)) {
+                            getSharedPreferences("eyecare", Context.MODE_PRIVATE).edit()
+                                    .putBoolean("batteryWentSettings", true).apply();
+                        }
                         if ("a11y".equals(str2)) {
                             if (i == 2) {
                                 str3 = "把开关关掉再打开，可强制重连";
@@ -11930,7 +12191,7 @@ public class MainActivity extends Activity {
                         } else if ("notif".equals(str2)) {
                             str3 = Permissions.notifJumpToChannel(MainActivity.this) ? "打开这个通知渠道的开关" : "打开「允许通知」";
                         } else {
-                            str3 = "battery".equals(str2) ? "允许本应用在后台运行" : null;
+                            str3 = null;
                         }
                         if (str3 != null) {
                             Toast.makeText(MainActivity.this, str3, 0).show();
@@ -12261,20 +12522,52 @@ public class MainActivity extends Activity {
         return i;
     }
 
+    /**
+     * 应用列表的“可见应用”集合：与 {@link #collectApps} 完全同一套筛选
+     * （有启动入口 或 出现在桌面 launcher 查询里）。
+     *
+     * 不能把 getInstalledPackages 的全部包名当作签名：隐私空间/多开里的应用
+     * 可能“装在 user 0、但桌面上不可见”，包名集合不变，签名也就不会变，
+     * 移出隐私空间后列表永远不刷新（只有卸载重装本应用才恢复）。
+     */
+    private static java.util.LinkedHashMap<String, ApplicationInfo> visibleApps(PackageManager pm) {
+        java.util.LinkedHashMap<String, ApplicationInfo> map = new java.util.LinkedHashMap<>();
+        try {
+            java.util.List<ApplicationInfo> inst = pm.getInstalledApplications(0);
+            if (inst != null) {
+                for (ApplicationInfo ai : inst) {
+                    if (ai != null && ai.packageName != null
+                            && pm.getLaunchIntentForPackage(ai.packageName) != null) {
+                        map.put(ai.packageName, ai);
+                    }
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+        try {
+            java.util.List<ResolveInfo> launchers = pm.queryIntentActivities(
+                    new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
+            if (launchers != null) {
+                for (ResolveInfo ri : launchers) {
+                    ApplicationInfo ai = ri.activityInfo == null ? null : ri.activityInfo.applicationInfo;
+                    if (ai != null && ai.packageName != null && !map.containsKey(ai.packageName)) {
+                        map.put(ai.packageName, ai);
+                    }
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+        return map;
+    }
+
     /* JADX INFO: Access modifiers changed from: private */
     private static String installedSignature(PackageManager packageManager) {
         try {
+            java.util.List<String> names = new java.util.ArrayList<>(visibleApps(packageManager).keySet());
+            Collections.sort(names);
             StringBuilder sb = new StringBuilder();
-            ArrayList arrayList = new ArrayList();
-            for (PackageInfo packageInfo : packageManager.getInstalledPackages(0)) {
-                if (packageInfo != null && packageInfo.packageName != null) {
-                    arrayList.add(packageInfo.packageName);
-                }
-            }
-            Collections.sort(arrayList);
-            Iterator it = arrayList.iterator();
-            while (it.hasNext()) {
-                sb.append((String) it.next());
+            for (String n : names) {
+                sb.append(n);
                 sb.append('\n');
             }
             byte[] bArrDigest = MessageDigest.getInstance("MD5").digest(sb.toString().getBytes("UTF-8"));
@@ -12422,32 +12715,7 @@ public class MainActivity extends Activity {
     /* JADX INFO: Access modifiers changed from: private */
     private AppTable collectApps(PackageManager pm) {
         AppTable t = new AppTable();
-        java.util.LinkedHashMap<String, ApplicationInfo> map = new java.util.LinkedHashMap<>();
-        try {
-            java.util.List<ApplicationInfo> inst = pm.getInstalledApplications(0);
-            if (inst != null) {
-                for (ApplicationInfo ai : inst) {
-                    if (ai != null && ai.packageName != null
-                            && pm.getLaunchIntentForPackage(ai.packageName) != null) {
-                        map.put(ai.packageName, ai);
-                    }
-                }
-            }
-        } catch (Throwable ignore) {
-        }
-        try {
-            java.util.List<ResolveInfo> launchers = pm.queryIntentActivities(
-                    new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
-            if (launchers != null) {
-                for (ResolveInfo ri : launchers) {
-                    ApplicationInfo ai = ri.activityInfo == null ? null : ri.activityInfo.applicationInfo;
-                    if (ai != null && ai.packageName != null && !map.containsKey(ai.packageName)) {
-                        map.put(ai.packageName, ai);
-                    }
-                }
-            }
-        } catch (Throwable ignore) {
-        }
+        java.util.LinkedHashMap<String, ApplicationInfo> map = visibleApps(pm);
         final java.text.Collator coll = java.text.Collator.getInstance(java.util.Locale.CHINA);
         java.util.List<ApplicationInfo> apps = new java.util.ArrayList<>(map.values());
         java.util.Collections.sort(apps, (a, b) -> {
@@ -13554,7 +13822,7 @@ public class MainActivity extends Activity {
         diagRow(content, "无障碍", Permissions.a11ySt(this).ok() ? "已开启" : "未开启");
         diagRow(content, "使用情况", Permissions.usageSt(this).ok() ? "已开启" : "未开启");
         diagRow(content, "通知", Permissions.notifSt(this).ok() ? "已开启" : "未开启");
-        diagRow(content, "电池优化", Permissions.batterySt(this).ok() ? "已加入" : "未加入");
+        diagRow(content, "电池优化", Permissions.hasBatteryWhitelist(this) ? "已加入" : "未加入");
         diagRow(content, "Shizuku（无障碍）", Shz.granted() ? "已授权" : (Shz.available() ? "已安装未授权" : "未安装"));
         diagSection(content, "服务");
         diagRow(content, "无障碍服务", A11yService.isAttached() ? "已连接" : (A11yService.isAlive() ? "已启动未连接" : "未运行"));

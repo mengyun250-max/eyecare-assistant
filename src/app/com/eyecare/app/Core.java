@@ -37,6 +37,7 @@ class Config {
     String bgCurrent = "";        // 固定模式下选中的图片文件名
     String bgFit = "cover";       // 填充方式：cover 填充 | fit 适应 | stretch 拉伸 | center 居中
     String uiStyle = "card";      // 提醒页样式：full 全屏 | card 卡片（默认卡片）
+    String previewStyle = "";     // 轮播预览样式："" 拟真（跟随 uiStyle）| real 拟真 | image 图片（仅背景图）
     boolean quietOn = false;      // 免打扰时段：完全静默，不弹不响也不排期
     int quietDays = 0x7F;         // 适用日期：bit0=周一 … bit6=周日，0x7F 每天
     int quietStart = 22 * 60;     // 时段开始：0 点起的分钟数
@@ -526,6 +527,10 @@ class Config {
         cfg.bgCurrent = sp.getString("bgCurrent", "");
         cfg.bgFit = sp.getString("bgFit", "cover");
         cfg.uiStyle = sp.getString("uiStyle", "card");
+        cfg.previewStyle = sp.getString("previewStyle", "");
+        if (!"real".equals(cfg.previewStyle) && !"image".equals(cfg.previewStyle)) {
+            cfg.previewStyle = "";
+        }
         cfg.quietOn = sp.getBoolean("quietOn", false);
         int qd = sp.getInt("quietDays", -1);
         if (qd < 0) {

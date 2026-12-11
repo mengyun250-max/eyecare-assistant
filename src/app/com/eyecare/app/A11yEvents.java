@@ -227,7 +227,7 @@ final class A11yEvents {
 
     /**
      * 台账过期时把 getWindows()/getRoot() 挪到后台线程，刷新完成后回主线程 sync。
-     * 100ms 内的事件直接复用现有台账，避免抖音这类高频事件把主线程顶住。
+     * 100ms 内的事件直接复用现有台账，避免这类高频事件把主线程顶住。
      */
     private static void refreshAndSync(final AccessibilityService svc, final int type,
                                        final String pkg, final String cls, final int win,

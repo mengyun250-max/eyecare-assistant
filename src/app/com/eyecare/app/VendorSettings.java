@@ -14,16 +14,15 @@ import java.util.List;
  * 真正拦后台的是厂商自己那套 —— 自启动、后台高耗电、后台弹出界面。它们没有公开 API，
  * 只能按「厂商包名 + Activity 名」硬拼，再用 startActivity 是否抛异常来判断这一条存不存在。
  *
- * 不用 resolveActivity / getActivityInfo 预判：本应用 targetSdk 35，包可见性规则生效，
- * 系统内部 Activity 一律查不到（返回 null 或抛 NameNotFoundException），预判会把能用的也判成不能用。
- * 显式 ComponentName 的 startActivity 不受包可见性限制，抛的是 ActivityNotFoundException
- * 或 SecurityException（目标没 exported），两种都 catch 掉继续下一条即可。
+ * 用 resolveActivityInfo(...).exported 做预判；本应用 targetSdk 35，包可见性规则
+ * 可能让预判返回 null。这里保留 exportedChain 作为首选过滤，空时调用方回退 chain：
+ * 显式 ComponentName 的 startActivity 不受包可见性限制，抛 ActivityNotFoundException/
+ * SecurityException 就继续下一条。
  *
  * 每条尽量带 packageExtra，让厂商页面直接定位到本应用，而不是停在整个应用列表上。
  *
- * 目前**没有挂任何 UI**：这些页改的是厂商自己的策略，改完 App 侧查不到结果
- * （isIgnoringBatteryOptimizations 仍是 false），挂在权限列表里只会让人来回折腾。
- * 表先留着 —— 以后做「后台为什么不跑」的帮助页时可直接用，别重新查一遍类名。
+ * 目前用于「允许后台高耗电」权限行：厂商页改完 App 侧查不到结果
+ * （isIgnoringBatteryOptimizations 仍是 false），状态用 GO/VISITED，不假装能检测。
  */
 final class VendorSettings {
 
@@ -71,6 +70,26 @@ final class VendorSettings {
         return out;
     }
 
+    /**
+     * 按 exported 预判过滤候选；targetSdk 35 下可能因包可见性全部查不到，
+     * 调用方在返回空时回退 chain()。
+     */
+    static List<Intent> exportedChain(Context c, int kind) {
+        List<Intent> out = new ArrayList<>();
+        PackageManager pm = c.getPackageManager();
+        for (Page p : pages(c, kind)) {
+            Intent i = p.intent(c);
+            android.content.pm.ActivityInfo ai = null;
+            try {
+                ai = i.resolveActivityInfo(pm, 0);
+            } catch (Throwable ignored) { }
+            if (ai == null || !ai.exported) continue;
+            if (p.cls == null) i.setClassName(ai.packageName, ai.name);
+            out.add(i);
+        }
+        return out;
+    }
+
     /** 有没有任何候选（用于 UI 决定这一行要不要显示；不代表一定能打开） */
     static boolean has(Context c, int kind) {
         return !pages(c, kind).isEmpty();
@@ -106,14 +125,11 @@ final class VendorSettings {
                         "com.miui.powerkeeper.ui.HiddenAppsConfigActivity", null, "package_name"));
             }
             if (vivo) {
-                // vivo/iQOO：顺序照 DSH Go（实测能打开「电池 → 后台耗电管理」那一层），
-                // iQOO 的 BackgroundHighUsageActivity 放最后兜底
+                // vivo/iQOO：先系统行为引擎页，再省电管理页（实测能打开「电池 → 后台耗电管理」那一层）
                 out.add(new Page("com.vivo.abe",
                         "com.vivo.applicationbehaviorengine.ui.ExcessivePowerManagerActivity", null, null));
                 out.add(new Page("com.iqoo.powersaving",
                         "com.iqoo.powersaving.PowerSavingManagerActivity", null, null));
-                out.add(new Page("com.iqoo.powersaving",
-                        "com.iqoo.powersaving.BackgroundHighUsageActivity", null, null));
             }
             if (oppo) {
                 // ColorOS / realme UI：「耗电管理」，两个包名分别是老 ColorOS 和新的 oplus 系
@@ -201,6 +217,11 @@ final class VendorSettings {
         } catch (Throwable ignored) { }
         String s = ((m == null ? "" : m) + " " + (b == null ? "" : b)).trim();
         return s.toLowerCase(java.util.Locale.ROOT);
+    }
+
+    static boolean isVivo(Context c) {
+        String b = brand(c);
+        return b.contains("vivo") || b.contains("iqoo");
     }
 
     private static String label(Context c) {

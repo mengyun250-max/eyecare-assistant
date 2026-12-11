@@ -18,8 +18,9 @@ import java.util.List;
 /** 权限检测与跳转（全部使用真实系统 API，不做猜测） */
 class Permissions {
 
-    // 四态：0 未开启 | 1 已开启 | 2 登记过但没连上（被回收） | 3 被系统限制/要进设置里改
-    static final int OFF = 0, GRANTED = 1, STALE = 2, BLOCKED = 3;
+    // 0 未开启 | 1 已开启 | 2 登记过但没连上（被回收） | 3 被系统限制/要进设置里改
+    // 4 去设置（厂商设置无法检测） | 5 已去过设置
+    static final int OFF = 0, GRANTED = 1, STALE = 2, BLOCKED = 3, GO = 4, VISITED = 5;
 
     /** 状态 + 原因：UI 直接显示 why，不用再猜为什么不行 */
     static final class St {
@@ -97,7 +98,14 @@ class Permissions {
 
     static St overlaySt(Context c) { return plain(hasOverlay(c)); }
     static St usageSt(Context c) { return plain(hasUsage(c)); }
-    static St batterySt(Context c) { return plain(hasBatteryWhitelist(c)); }
+    static St batterySt(Context c) {
+        if (VendorSettings.isVivo(c)) {
+            boolean went = c.getSharedPreferences("eyecare", Context.MODE_PRIVATE)
+                    .getBoolean("batteryWentSettings", false);
+            return new St(went ? VISITED : GO, "");
+        }
+        return plain(hasBatteryWhitelist(c));
+    }
     static St alarmSt(Context c) { return plain(hasExactAlarm(c)); }
 
     /** 扁平串精确比对：禁用 contains(包名)，会被前缀相同的包名骗过 */
@@ -257,7 +265,7 @@ class Permissions {
     // 系统没有一个公开 API 说"我这个 App 现在是不是被受限设置锁着"。AppOps 里藏了一个
     // 非公开 op "android:access_restricted_settings"，可以用字符串查（不需要编译期常量）；
     // 默认态下再看安装来源 —— 从本地文件/下载文件装的（侧载）就是受限的。
-    // 判据与 DSH Go 的 la1.p() 一致。
+    // 判据：AppOps 受限设置 + 安装来源。
     static final int R_CLEAR = 0;     // 不受限
     static final int R_GUARDED = 1;   // 受限：无障碍/通知使用权等开关会是灰的
     static final int R_ACK = 2;       // 已经确认过
@@ -347,10 +355,21 @@ class Permissions {
 
     /**
      * 跳转链：从最精确的目标开始，逐级退。Activity 不存在或 ROM 不认时调用方取下一个。
-     * 顺序参照 DSH Go：专用页 → 列表页 → 应用详情页。
+     * 顺序：专用页 → 列表页 → 应用详情页。
      */
     static java.util.List<Intent> chain(Context c, String key) {
         java.util.List<Intent> out = new java.util.ArrayList<>();
+        if ("battery".equals(key) && VendorSettings.isVivo(c)) {
+            // 厂商后台页优先，失败退应用信息页，不再先走应用信息。
+            out.addAll(VendorSettings.exportedChain(c, VendorSettings.BACKGROUND));
+            if (out.isEmpty()) {
+                out.addAll(VendorSettings.chain(c, VendorSettings.BACKGROUND));
+            }
+            out.add(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + c.getPackageName())));
+            for (Intent it : out) it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            return out;
+        }
         Intent first = jump(c, key);
         if (first != null) out.add(first);
         Uri me = Uri.parse("package:" + c.getPackageName());
@@ -452,12 +471,17 @@ class Permissions {
                 }
                 break;
             case "battery": {
+                Uri pkgUri = Uri.parse("package:" + c.getPackageName());
+                if (VendorSettings.isVivo(c)) {
+                    // vivo 把「后台高耗电」放在应用信息的「电量」里；先到应用信息，避免厂商页乱跳。
+                    i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri);
+                    break;
+                }
                 // 两件事分开看：
                 //   系统电池优化白名单（isIgnoringBatteryOptimizations）—— 国产 ROM 上常常默认就是开的
                 //   厂商的后台管理（vivo「后台耗电管理」/ 小米「应用省电策略」）—— 真正掐后台的是这个
                 // 所以白名单已放行时，跳 AOSP 的「应用的电池使用情况」没有任何可做的事（那个开关
                 // 本来就是开的），必须跳厂商页；只有白名单还没给时，才去请求忽略电池优化。
-                Uri pkgUri = Uri.parse("package:" + c.getPackageName());
                 Intent adv = new Intent("android.settings.VIEW_ADVANCED_POWER_USAGE_DETAIL", pkgUri);
                 if (hasBatteryWhitelist(c)) {
                     java.util.List<Intent> v = VendorSettings.chain(c, VendorSettings.BACKGROUND);

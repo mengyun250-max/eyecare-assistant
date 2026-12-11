@@ -11,7 +11,7 @@ import java.util.List;
 /**
  * 媒体会话读取（只依赖通知监听）与系统包过滤。
  *
- * <p>历史版本还在这里跑 Shizuku 引擎（读 dumpsys、发媒体键）；媒体暂停改成
+ * <p>历史版本还在这里跑外部 shell 引擎（读 dumpsys、发媒体键）；媒体暂停改成
  * 通知监听实现后这些路径全部移除，本类只留下 MediaGuard 与能力检测共用的部分。
  */
 final class MediaCtrl {

@@ -11,12 +11,12 @@ import java.io.InputStream;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Shizuku 桥：让本应用借 shell 权限做两件事
+ * 外部 shell 授权桥：让本应用借 shell 权限做两件事
  * 1) 拿到 WRITE_SECURE_SETTINGS，让 A11yKeeper 能把无障碍服务"摘挂"回来；
  * 2) 跑 shell 命令（dumpsys 读真实播放态、input keyevent 发媒体键）。
  *
- * 不依赖 root：Shizuku 以 adb/shell（uid 2000）身份运行，授权后本应用拿到同样的能力。
- * 前提：清单里要有 rikka.shizuku.ShizukuProvider（build_orig.py 注入），否则收不到 binder。
+ * 不依赖 root：外部 shell 服务以 adb/shell（uid 2000）身份运行，授权后本应用拿到同样的能力。
+ * 前提：清单里要有对应的 Provider（打包脚本注入），否则收不到 binder。
  */
 class Shz {
     private static final String TAG = "eyecare-shz";
@@ -32,7 +32,7 @@ class Shz {
     private static boolean listening;
     private static Runnable pending;
 
-    /** Shizuku 服务是否可用（正在运行且 binder 活着） */
+    /** 外部 shell 服务是否可用（正在运行且 binder 活着） */
     static boolean available() {
         try {
             return rikka.shizuku.Shizuku.pingBinder();
@@ -49,7 +49,7 @@ class Shz {
         }
     }
 
-    /** 本应用是否已被 Shizuku 授权 */
+    /** 本应用是否已被外部 shell 服务授权 */
     static boolean granted() {
         try {
             return rikka.shizuku.Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED;
@@ -58,7 +58,7 @@ class Shz {
         }
     }
 
-    /** 申请授权：Shizuku 会弹自己的确认框 */
+    /** 申请授权：外部 shell 服务会弹自己的确认框 */
     static void request(Activity a, Runnable after) {
         pending = after;
         listen();
@@ -103,7 +103,7 @@ class Shz {
         H.post(r);
     }
 
-    /** WRITE_SECURE_SETTINGS 是否已经可用于写系统设置（adb 授权 或 Shizuku 代劳） */
+    /** WRITE_SECURE_SETTINGS 是否已经可用于写系统设置（adb 授权 或外部 shell 服务代劳） */
     static boolean canWriteSecure(android.content.Context c) {
         try {
             return c.checkSelfPermission(PERM) == PackageManager.PERMISSION_GRANTED;
@@ -113,7 +113,7 @@ class Shz {
     }
 
     /**
-     * 用 Shizuku 的 shell（uid 2000）跑一条命令，返回 [退出码, stdout+stderr]；null 表示跑不了。
+     * 用外部 shell 服务的 shell（uid 2000）跑一条命令，返回 [退出码, stdout+stderr]；null 表示跑不了。
      *
      * 与旧实现的三点区别（设计文档 3.7 / P8）：
      *  - 10s 硬超时，超时就 destroy 子进程，返回 -1，绝不无限挂住调用线程；
@@ -255,7 +255,7 @@ class Shz {
         return sb.toString();
     }
 
-    /** 后台线程把 WRITE_SECURE_SETTINGS 授给本应用（走 Shizuku 的 shell 身份） */
+    /** 后台线程把 WRITE_SECURE_SETTINGS 授给本应用（走外部 shell 服务的 shell 身份） */
     static void grantSecure(final android.content.Context c, final Runnable done) {
         new Thread(new Runnable() {
             @Override public void run() {

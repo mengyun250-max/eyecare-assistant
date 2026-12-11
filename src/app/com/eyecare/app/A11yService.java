@@ -205,7 +205,7 @@ public class A11yService extends AccessibilityService {
             return CLICK_AMBIGUOUS;
         }
         AccessibilityNodeInfo node = cands.iterator().next();
-        // 和 DSH 手机操控一致：先试节点/可点祖先的 ACTION_CLICK；点不动就用手势点
+        // 点击策略：先试节点/可点祖先的 ACTION_CLICK；点不动就用手势点
         // 这个“播放”控件自己的屏幕范围中心（不是窗口中心，也不是盲点）。
         if (tryNodeClick(node)) {
             Dbg.i(TAG, "a11y-play clicked pkg=" + pkg);

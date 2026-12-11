@@ -24,6 +24,8 @@ public class ReminderService extends android.app.Service {
     private long lastA11yCheck;
     private boolean loopPosted;
     private boolean ticking;
+    /** 服务实例的第一条命令：只有冷启动才允许判断“跳过补休息” */
+    private boolean firstCommand = true;
     static final int[] NOTI_ID_OLD = {2201};
     private static final java.lang.String[] CH_OLD = {"eyecare", "eyecare_v2", "eyecare_v3"};
     private final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -204,6 +206,8 @@ public class ReminderService extends android.app.Service {
     @Override // android.app.Service
     public int onStartCommand(android.content.Intent intent, int i, int i2) {
         startForeground(NOTI_ID, buildNoti());
+        boolean freshStart = this.firstCommand;
+        this.firstCommand = false;
         running = true;
         try { com.eyecare.app.Scheduler.cancelRecovery(this); } catch (java.lang.Throwable ignored) { }
         try {
@@ -269,11 +273,17 @@ public class ReminderService extends android.app.Service {
                 com.eyecare.app.Settings.put(this, "lastTick", java.lang.Long.valueOf(java.lang.System.currentTimeMillis()), "breakStart", 0L);
                 configLoad = com.eyecare.app.Config.load(this, null);
             }
-            if (configLoad.lastTick > 0) {
-                long jCurrentTimeMillis = java.lang.System.currentTimeMillis() - configLoad.lastTick;
-                if (jCurrentTimeMillis > (((long) java.lang.Math.max(INT_MIN, configLoad.interval)) * 3000) / 2) {
-                    android.util.Log.i(TAG, "catchup gap=" + (jCurrentTimeMillis / 1000) + "s");
-                    tickNow(false);
+            if (freshStart && configLoad.lastTick > 0) {
+                long now = java.lang.System.currentTimeMillis();
+                long gap = now - configLoad.lastTick;
+                long intervalMs = ((long) java.lang.Math.max(INT_MIN, configLoad.interval)) * 1000L;
+                if (gap > intervalMs) {
+                    Dbg.i(TAG, "start gap=" + (gap / 1000) + "s, skip catchup");
+                    long next = now + intervalMs;
+                    Settings.put(this, "lastTick", java.lang.Long.valueOf(now),
+                            "nextAt", java.lang.Long.valueOf(next));
+                    configLoad.lastTick = now;
+                    configLoad.nextAt = next;
                 }
             }
             scheduleNext(false);
@@ -418,7 +428,7 @@ public class ReminderService extends android.app.Service {
         final long tsShow = jCurrentTimeMillis;
         // 先把提醒页交给 WindowManager，再启动媒体暂停：
         // 用户先看到页面，暂停动作随后发生；若浮窗被拒绝/秒关，ticking=false，绝不补启动。
-        // 盖页之前先记一笔“当时有没有声音”：抖音这类被全屏页面盖住会自己暂停，
+        // 盖页之前先记一笔“当时有没有声音”：这类视频被全屏页面盖住会自己暂停，
         // 结束时靠这一笔决定要不要补一次播放。
         if (configLoad.pauseMedia && com.eyecare.app.MediaGuard.available(this)) {
             com.eyecare.app.MediaGuard.snapshot(this);

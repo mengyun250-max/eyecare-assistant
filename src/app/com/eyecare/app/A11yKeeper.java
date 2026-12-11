@@ -8,7 +8,7 @@ import android.provider.Settings;
 import android.util.Log;
 
 /**
- * 无障碍自动恢复（流程照 DSH Go 的 keeper）：
+ * 无障碍自动恢复：
  * 系统里登记着但服务没连上 → 摘掉再挂回；被关掉 → 加回列表并打开总开关。
  *
  * 前提是 WRITE_SECURE_SETTINGS（adb pm grant 一次）；没权限就返回 false，由调用方提示。

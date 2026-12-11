@@ -28,9 +28,9 @@ import java.util.concurrent.ThreadFactory;
  * 通知监听版媒体暂停/恢复。
  *
  * <p>只依赖 MediaSession（通知使用权可用即可）：暂停会话、确认会话离开播放态。
- * 对“会话永远报 STOPPED、但确实在响”的前台视频（抖音、直播这类），
+ * 对“会话永远报 STOPPED、但确实在响”的前台视频（这类会话），
  * 用系统级 {@code isMusicActive()} 与无障碍拿到的前台应用做兜底：
- * 对话该前台应用的可暂停会话补发一次 pause。不读 dumpsys、不依赖 Shizuku，
+ * 对话该前台应用的可暂停会话补发一次 pause。不读 dumpsys、不依赖外部 shell 服务，
  * 也不发全局媒体键。
  *
  * <p>归属只认“确认安静之后”的会话指纹（position + lastPositionUpdateTime）。
@@ -579,7 +579,7 @@ public final class MediaGuard {
             }
         }
 
-        // 3) 滑动抖音这类：pause 落在旧视频上，新视频又起播；刷新前台再补，最多 3 次
+        // 3) 滑动视频这类：pause 落在旧视频上，新视频又起播；刷新前台再补，最多 3 次
         if (!quiet) {
             int tries = 0;
             long retryUntil = now() + RETRY_BUDGET_MS;
@@ -632,7 +632,7 @@ public final class MediaGuard {
                 boolean settled = sentOf != null && allSettled(sentOf);
                 confirmed = !playingNow && quietNow;
                 // 只对“暂停前确实在会话里报播放”的应用，才允许用会话已暂停兜底；
-                // 隐藏播放器（抖音会话恒 STOPPED）必须听到系统安静才算停住。
+                // 隐藏播放器（这类会话恒 STOPPED）必须听到系统安静才算停住。
                 if (!confirmed && !playingNow && playedPaused.contains(pkg) && settled) confirmed = true;
             }
             if (!confirmed) {
