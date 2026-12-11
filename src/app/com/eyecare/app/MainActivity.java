@@ -12141,7 +12141,7 @@ public class MainActivity extends Activity {
             return "休息时暂停媒体播放";
         }
         if ("battery".equals(str)) {
-            return "在系统设置中允许后台运行，避免计时被中断";
+            return "防止后台计时被中断";
         }
         if ("alarm".equals(str)) {
             return "保证提醒准点触发";
