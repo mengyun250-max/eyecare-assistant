@@ -1,60 +1,47 @@
 # 护眼助手（EyeCare Assistant）
 
-用眼计时与休息提醒的 Android 应用：按你的使用节奏定时提醒休息，提醒时自动暂停媒体播放，并统计每天真正休息的次数。
+按你的使用节奏定时提醒休息，提醒时自动暂停媒体播放，并统计每天真正休息的次数。
 
 - 包名：`com.eyecare.app`
 - 当前版本：`2.13.358`（versionCode 780）
-- 语言 / 构建：Java + 自研打包脚本（不用 Gradle）
+- 下载：[GitHub Releases](https://github.com/mengyun250-max/eyecare-assistant/releases/latest)
 
 ## 功能
 
 - **用眼计时**：累计前台使用时长，按设定间隔（默认 20 分钟）触发休息提醒。
-- **休息提醒**：全屏提醒页（可切「低调模式」），展示护眼提示与背景图。
+- **休息提醒**：全屏提醒页，可切换「低调模式」；支持数字、标题、说明文案开关。
 - **媒体暂停**：提醒出现时暂停正在播放的音乐 / 视频，休息结束后恢复。
 - **免打扰应用**：按「全部 / 常用 / 游戏 / 已选」管理不打断的应用，支持搜索、全选、清空。
 - **历史记录**：按天统计休息次数与时长，支持「加载更多」与清空。
 - **自动清理**：按周期自动清理历史数据（每天 / 7 天 / 30 天 / 90 天可选）。
-- **背景自定义**：提醒页背景图支持多选、长按拖动排序、删除后可撤销；点空白彻底删除。
-- **无 Root / 无外挂权限**：依赖无障碍服务识别前台应用，所有数据本地存储。
+- **背景自定义**：多选、长按拖动排序、删除后可撤销；点空白彻底删除。
+- **不依赖 Root**：使用无障碍服务识别前台应用，所有数据保存在本机。
 
-## 目录结构
+## 安装
 
-```
-src/app/com/eyecare/app/    Java 源码（唯一编译入口）
-build_orig.py               打包脚本：javac → d8 → 回填资源 → apksigner
-design/                     设计稿与真机截图
-libs/                       编译用的 Android 框架/AIDL stub
-*.md                        设计与实现记录
-```
+1. 从 [Releases](https://github.com/mengyun250-max/eyecare-assistant/releases/latest) 下载最新 APK 并安装。
+2. 打开应用，按首页「权限设置」提示开启无障碍、悬浮窗、通知等权限。
+3. 部分手机还需要在系统设置中允许本应用「后台高耗电」或关闭电池优化，避免计时被系统中断。
 
-## 构建
+## 权限与隐私
 
-仓库**不包含**签名密钥与历史 APK。
+应用需要以下权限才能正常工作：
 
-依赖：
+- **无障碍**：识别当前前台应用，用于计时和媒体暂停判断。
+- **悬浮窗**：显示全屏休息提醒。
+- **通知 / 通知使用权**：发送提醒、控制媒体暂停与恢复。
+- **使用情况访问**：统计前台应用和用眼时长。
+- **电池优化白名单**：防止后台计时被系统清理。
 
-- JDK（javac 21 可用，源码按 `-source 8 -target 8` 编译）
-- Android build-tools（`d8` / `apksigner`，本机为 `36.0.0`）
-- Python 3
+用眼数据、设置和历史记录只保存在应用私有目录。除启动时检查 GitHub Releases 更新外，应用不联网，也不会上传使用数据。
 
-准备：一份带资源的 base APK（任一已发布版本即可）和你的 keystore，然后：
+## 开发与构建
 
-```bash
-python3 build_orig.py \
-  --base path/to/base.apk \
-  --src src/app \
-  --ks path/to/your.keystore \
-  --alias your_alias --ks-pass your_pass --key-pass your_pass \
-  --out-dir dist --out eyecare_assistant.apk \
-  --version-name 2.13.356 --version-code 773
-```
+本仓库不使用 Gradle，源码、目录结构和构建/发布流程见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
-脚本会复用 base APK 的清单与资源，替换 `classes.dex` 并重新签名；每次成功会往 `backup/` 归档一份 APK 并写 `index.tsv`。
-
-## 说明
-
-- 当前版本 `2.13.358`（versionCode 780），源码位于 `src/app`，后续版本在此基础上维护。
-- 历史数据与配置全部保存在应用私有目录，不联网、不上传。
+- 更新日志：[CHANGELOG.md](CHANGELOG.md)
+- 设计记录：[提醒页-设计优化方案.md](提醒页-设计优化方案.md)、[加载态设计-免打扰与用眼数据.md](加载态设计-免打扰与用眼数据.md)、[历史记录-设计优化方案.md](历史记录-设计优化方案.md)
+- 技术记录：[技术总结-媒体暂停与恢复.md](技术总结-媒体暂停与恢复.md)
 
 ## 免责声明
 

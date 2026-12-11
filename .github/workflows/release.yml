@@ -17,9 +17,15 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Read version code
+        id: version
+        run: |
+          CODE="$(python3 -c 'import json; print(json.load(open("update/version.json"))["code"])')"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           name: ${{ github.ref_name }}
           generate_release_notes: true
-          files: update/eye_care_usage_780.apk
+          files: update/eye_care_usage_${{ steps.version.outputs.code }}.apk
