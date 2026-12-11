@@ -8673,7 +8673,7 @@ public class MainActivity extends Activity {
             styleSeg.setOrientation(LinearLayout.HORIZONTAL);
             styleSeg.setGravity(Gravity.CENTER_VERTICAL);
             String[] styles = {"full", "card"};
-            String[] styleNames = {"整页", "卡片"};
+            String[] styleNames = {"全屏", "卡片"};
             for (int i = 0; i < styles.length; i++) {
                 final String smode = styles[i];
                 boolean on = smode.equals(styleNow);
