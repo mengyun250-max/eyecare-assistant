@@ -1431,8 +1431,8 @@ class Foreground {
     }
 
     /**
-     * 当前前台快照。无障碍状态只在服务存活时可信；使用记录只在没有无障碍状态时兜底，
-     * 且只认 RESUMED 链。日汇总的 lastTimeUsed 只进诊断日志，不参与判定。
+     * 当前前台快照。无障碍状态只在服务存活时可信；没有无障碍时用 usage 状态机兜底。
+     * usage 只做单窗口语义，窗口字段一律未知。
      */
     static Snap resolveSnap(Context c, String source) {
         boolean a11yOnly = "a11y".equals(source);
@@ -1442,11 +1442,7 @@ class Foreground {
             if (s != null) return s;
         }
         if (a11yOnly) return null;
-        String u = usageResumed(c);
-        if (u == null) return null;
-        boolean ok = plausible(u);
-        return new Snap(u, null, Src.USAGE_RESUMED, System.currentTimeMillis(), -1, 0,
-                false, false, ok, ok ? null : "implausible", null, false, false, false);
+        return usageSnap(c);
     }
 
     static String resolve(Context c, String source) {
@@ -1460,65 +1456,189 @@ class Foreground {
         return plausible(s.pkg) ? s.pkg : null;
     }
 
-    /** 仅诊断：先 RESUMED 链，再日汇总；后者只展示，不用于跳过或暂停。 */
+    /** 诊断/媒体兜底：usage 状态机当前包名。 */
     static String fromUsage(Context c) {
-        try {
-            android.app.usage.UsageStatsManager us =
-                    (android.app.usage.UsageStatsManager) c.getSystemService("usagestats");
-            if (us == null) return null;
-            long now = System.currentTimeMillis();
-            String pkg = lastResumed(us, now - 1800000L, now);
-            if (pkg != null) return pkg;
-            java.util.List<android.app.usage.UsageStats> list =
-                    us.queryUsageStats(android.app.usage.UsageStatsManager.INTERVAL_DAILY,
-                            now - 3600000L, now);
-            if (list == null) return null;
-            String best = null;
-            long bestAt = 0L;
-            for (android.app.usage.UsageStats st : list) {
-                if (st.getLastTimeUsed() > bestAt) {
-                    bestAt = st.getLastTimeUsed();
-                    best = st.getPackageName();
-                }
-            }
-            if (best != null && now - bestAt > 600000L) return null;
-            return best;
-        } catch (Throwable t) { return null; }
+        Snap s = usageSnap(c);
+        return s == null ? null : s.pkg;
     }
 
-    private static String usageResumed(Context c) {
-        try {
-            android.app.usage.UsageStatsManager us =
-                    (android.app.usage.UsageStatsManager) c.getSystemService("usagestats");
-            if (us == null) return null;
-            long now = System.currentTimeMillis();
-            return lastResumed(us, now - 1800000L, now);
-        } catch (Throwable t) { return null; }
+    /** usage-only 前台快照；单窗口语义，窗口字段一律未知。 */
+    static Snap usageSnap(Context c) {
+        return UsageState.snap(c);
     }
 
     /**
-     * 最近一个"还停在前台"的应用。
-     * 只看 RESUMED 不够：连续用一个应用十几分钟时，这个窗口里根本没有新的 RESUMED。
-     * 所以窗口放宽到 30 分钟，并且遇到同包的 PAUSED/STOPPED 就把记录清掉
-     * （说明它被切走了），最后留下的就是真正还在前台的。
+     * 单窗口 usage 前台状态机。
+     *
+     * <p>核心是“状态”而不是“回看窗口”：同应用长停留没有新 RESUMED 也保持 ACTIVE；
+     * 切应用时新 RESUMED 优先，旧应用的 PAUSED/STOPPED 迟到不覆盖新状态；
+     * 当前应用 PAUSED/STOPPED 有 1.5s 宽限，吸收应用内弹窗/换页造成的瞬时 pause。
+     * 多窗口/PiP/悬浮窗不参与，统一按未知处理。
      */
-    private static String lastResumed(android.app.usage.UsageStatsManager us, long from, long to) {
-        try {
-            android.app.usage.UsageEvents ev = us.queryEvents(from, to);
-            android.app.usage.UsageEvents.Event e = new android.app.usage.UsageEvents.Event();
-            String pkg = null;
-            while (ev.hasNextEvent()) {
-                ev.getNextEvent(e);
-                int t = e.getEventType();
-                if (t == android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED) {
-                    pkg = e.getPackageName();
-                } else if (t == android.app.usage.UsageEvents.Event.ACTIVITY_PAUSED
-                        || t == android.app.usage.UsageEvents.Event.ACTIVITY_STOPPED) {
-                    if (pkg != null && pkg.equals(e.getPackageName())) pkg = null;
+    private static final class UsageState {
+        private static final Object LOCK = new Object();
+        private static final long LOOKBACK_MS = 48L * 3600L * 1000L;
+        private static final long OVERLAP_MS = 60_000L;
+        private static final long PAUSE_GRACE_MS = 1500L;
+
+        private static boolean inited;
+        private static long lastQueryAt;
+        private static String pkg;
+        private static String cls;
+        private static long since;
+        private static String pendingPkg;
+        private static long pendingAt;
+
+        static Snap snap(Context c) {
+            if (c == null) return null;
+            synchronized (LOCK) {
+                long now = System.currentTimeMillis();
+                if (!inited) {
+                    inited = true;
+                    load(c);
+                    long from = lastQueryAt > 0L
+                            ? Math.max(now - LOOKBACK_MS, lastQueryAt - OVERLAP_MS)
+                            : now - LOOKBACK_MS;
+                    fetch(c, from, now);
+                    lastQueryAt = now;
+                } else if (now > lastQueryAt) {
+                    // 60s 重叠：usage 事件可能晚到；重复重放是幂等的。
+                    fetch(c, Math.max(0L, lastQueryAt - OVERLAP_MS), now);
+                    lastQueryAt = now;
+                }
+                settle(now);
+                save(c);
+                if (pkg == null || pkg.isEmpty()) return null;
+                return new Snap(pkg, cls, Src.USAGE_RESUMED, since, -1, 0,
+                        false, false, true, null, null, false, false, false);
+            }
+        }
+
+        private static void fetch(Context c, long from, long to) {
+            if (to <= from) return;
+            try {
+                android.app.usage.UsageStatsManager us =
+                        (android.app.usage.UsageStatsManager) c.getSystemService("usagestats");
+                if (us == null) return;
+                android.app.usage.UsageEvents events = us.queryEvents(from, to);
+                if (events == null) return;
+                android.app.usage.UsageEvents.Event e = new android.app.usage.UsageEvents.Event();
+                int n = 0;
+                while (events.hasNextEvent()) {
+                    if (!events.getNextEvent(e)) break;
+                    n++;
+                    apply(e.getTimeStamp(), e.getEventType(),
+                            e.getPackageName(), e.getClassName());
+                }
+                if (n > 0) Dbg.i("eyecare-usage", "events=" + n + " from=" + from + " to=" + to);
+            } catch (Throwable t) {
+                Dbg.w("eyecare-usage", "query " + t);
+            }
+        }
+
+        private static void load(Context c) {
+            try {
+                android.content.SharedPreferences sp =
+                        c.getSharedPreferences("eyecare", Context.MODE_PRIVATE);
+                long q = sp.getLong("usage_query_at", 0L);
+                if (q <= 0L || System.currentTimeMillis() - q > LOOKBACK_MS) return;
+                lastQueryAt = q;
+                pkg = sp.getString("usage_pkg", null);
+                cls = sp.getString("usage_cls", null);
+                since = sp.getLong("usage_since", 0L);
+                pendingPkg = sp.getString("usage_pending", null);
+                pendingAt = sp.getLong("usage_pending_at", 0L);
+                if (pkg != null && pkg.isEmpty()) pkg = null;
+                if (pkg == null) {
+                    cls = null;
+                    since = 0L;
+                }
+                Dbg.i("eyecare-usage", "load pkg=" + pkg + " q=" + q
+                        + " pending=" + pendingPkg);
+            } catch (Throwable t) {
+                Dbg.w("eyecare-usage", "load " + t);
+            }
+        }
+
+        private static void save(Context c) {
+            try {
+                android.content.SharedPreferences sp =
+                        c.getSharedPreferences("eyecare", Context.MODE_PRIVATE);
+                sp.edit()
+                        .putLong("usage_query_at", lastQueryAt)
+                        .putString("usage_pkg", pkg)
+                        .putString("usage_cls", cls)
+                        .putLong("usage_since", since)
+                        .putString("usage_pending", pendingPkg)
+                        .putLong("usage_pending_at", pendingAt)
+                        .apply();
+            } catch (Throwable t) {
+                Dbg.w("eyecare-usage", "save " + t);
+            }
+        }
+
+        private static void apply(long ts, int type, String p, String cl) {
+            if (p == null || p.isEmpty()) return;
+
+            if (type == android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED) {
+                if (plausible(p)) {
+                    if (!p.equals(pkg)) {
+                        Dbg.i("eyecare-usage", "resume " + p + " was=" + pkg + " ts=" + ts);
+                        pkg = p;
+                        cls = cl;
+                        since = ts;
+                    } else {
+                        // 同应用换页/换 Activity：不重置 since，不当作切换。
+                        cls = cl;
+                        Dbg.i("eyecare-usage", "same " + p + " cls=" + cl);
+                    }
+                    pendingPkg = null;
+                    pendingAt = 0L;
+                    return;
+                }
+                if (imeLike(p)) {
+                    // 输入法弹出/收起不是前台切换。
+                    return;
+                }
+                if (launcherLike(p)) {
+                    if (pkg != null) Dbg.i("eyecare-usage", "launcher " + p + " was=" + pkg);
+                    pkg = null;
+                    cls = null;
+                    since = 0L;
+                    pendingPkg = null;
+                    pendingAt = 0L;
+                }
+                // 其他系统窗口（通知栏/权限框/安装器）不改变底层应用，忽略。
+                return;
+            }
+
+            if (type == android.app.usage.UsageEvents.Event.ACTIVITY_PAUSED
+                    || type == android.app.usage.UsageEvents.Event.ACTIVITY_STOPPED) {
+                if (pkg != null && pkg.equals(p)) {
+                    pendingPkg = p;
+                    pendingAt = ts;
+                    Dbg.i("eyecare-usage", "pending " + p + " stop="
+                            + (type == android.app.usage.UsageEvents.Event.ACTIVITY_STOPPED)
+                            + " ts=" + ts);
                 }
             }
-            return pkg;
-        } catch (Throwable t) { return null; }
+        }
+
+        private static void settle(long now) {
+            if (pendingPkg == null) return;
+            if (!pendingPkg.equals(pkg)) {
+                pendingPkg = null;
+                pendingAt = 0L;
+                return;
+            }
+            if (now - pendingAt <= PAUSE_GRACE_MS) return;
+            Dbg.i("eyecare-usage", "clear " + pkg + " pause=" + (now - pendingAt) + "ms");
+            pkg = null;
+            cls = null;
+            since = 0L;
+            pendingPkg = null;
+            pendingAt = 0L;
+        }
     }
 
     /** 这个包名能不能当"用户正在用的应用"：桌面/系统 UI/输入法/安装器都不算 */

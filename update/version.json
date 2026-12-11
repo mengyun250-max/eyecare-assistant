@@ -1,13 +1,13 @@
 {
-  "code": 768,
-  "name": "2.13.355",
-  "size": 345430,
-  "sha256": "0196d611245f3acd4996b3a95eafb3e555f22618248b5be798161b8ad6f74726",
-  "notes": "· 系统强制停止应用后，重新打开不再立刻补一次休息\n· 后台高耗电入口按品牌适配：vivo/iQOO 先到应用信息（后台高耗电在「电量」里），厂商页只作退路\n· 拟真预览卡按图片比例完整显示，横图/竖图不裁切、不左右留白\n· 预览样式可独立选择拟真/图片，不再影响真实提醒页\n· “休息不可跳过”开启后，预览中的“双击关闭”提示同步隐藏\n· 预览中切换「休息不可跳过」只刷新提示，不再重建整页/打断滚动\n· 后台高耗电副文改为简短通用文案\n· 权限设置区去掉冗余的总说明\n· 深色模式拟真预览卡增加描边，边界更清晰\n· 清理无障碍/媒体相关注释与无用分支",
+  "code": 773,
+  "name": "2.13.356",
+  "size": 349524,
+  "sha256": "6c78d266052f43446f2dada63c6ffd73b46c8ba2cf74555baadc63df80f10002",
+  "notes": "· 系统强制停止应用后，重新打开不再立刻补一次休息\n· 后台高耗电入口按品牌适配：vivo/iQOO 先到应用信息（后台高耗电在「电量」里），厂商页只作退路\n· 拟真预览卡按图片比例完整显示，横图/竖图不裁切、不左右留白\n· 预览样式可独立选择拟真/图片，不再影响真实提醒页\n· “休息不可跳过”开启后，预览中的“双击关闭”提示同步隐藏\n· 预览中切换「休息不可跳过」只刷新提示，不再重建整页/打断滚动\n· 后台高耗电副文改为简短通用文案\n· 权限设置区去掉冗余的总说明\n· 深色模式拟真预览卡增加描边，边界更清晰\n· 清理无障碍/媒体相关注释与无用分支\n· 无障碍状态改为以系统 Secure 列表为准并要求服务真实连接，系统关闭时不再误报已开启\n· 没有无障碍权限时用使用记录状态机兜底，长时间停留不再误判离开，切换应用更稳定",
   "apk": [
-    "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_768.apk",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_768.apk",
-    "https://cdn.jsdelivr.net/gh/mengyun250-max/eyecare-assistant@main/update/eye_care_usage_768.apk"
+    "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_773.apk",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_773.apk",
+    "https://cdn.jsdelivr.net/gh/mengyun250-max/eyecare-assistant@main/update/eye_care_usage_773.apk"
   ],
-  "url": "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_768.apk"
+  "url": "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_773.apk"
 }

@@ -58,16 +58,14 @@ class Permissions {
         }
     }
 
-    /** 无障碍：系统说开了不算，服务得真的连着（探针） */
+    /** 无障碍：系统开关以 Secure 列表为准，只有服务真正连上才算已开启 */
     static St a11ySt(Context c) {
         try {
-            if (hasA11y(c)) {
-                if (A11yService.isAlive() || A11yService.isAttached()) return yes();
+            boolean listed = flatHas(c, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+                    norm(A11yService.class, c));
+            if (listed) {
+                if (A11yService.isAlive()) return yes();
                 return new St(STALE, "开关是开的，服务没接上");
-            }
-            if (flatHas(c, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
-                    norm(A11yService.class, c))) {
-                return new St(STALE, "已登记，服务没起来");
             }
             if (a11yInstalled(c)) return no("开关可能被限制");
             return no("");
@@ -210,16 +208,8 @@ class Permissions {
 
     static boolean hasA11y(Context c) {
         try {
-            AccessibilityManager am = (AccessibilityManager) c.getSystemService(Context.ACCESSIBILITY_SERVICE);
-            if (am == null || !am.isEnabled()) return false;
-            List<AccessibilityServiceInfo> list =
-                    am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK);
-            for (AccessibilityServiceInfo i : list) {
-                android.content.pm.ResolveInfo ri = i.getResolveInfo();
-                if (ri != null && ri.serviceInfo != null
-                        && c.getPackageName().equals(ri.serviceInfo.packageName)) return true;
-            }
-            return false;
+            return flatHas(c, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+                    norm(A11yService.class, c));
         } catch (Throwable t) {
             return false;
         }

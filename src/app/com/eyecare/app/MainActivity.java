@@ -8960,6 +8960,8 @@ public class MainActivity extends Activity {
                 @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
                 @Override public void afterTextChanged(Editable s) {
                     put("title", s.toString());
+                    cfg.title = s.toString();
+                    refreshPreviewText();
                 }
             });
             ctrls.addView(et1);
@@ -8973,6 +8975,8 @@ public class MainActivity extends Activity {
                 @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
                 @Override public void afterTextChanged(Editable s) {
                     put("message", s.toString());
+                    cfg.message = s.toString();
+                    refreshPreviewText();
                 }
             });
             ctrls.addView(et2);
@@ -10834,10 +10838,16 @@ public class MainActivity extends Activity {
         roundClip(box, 14.0f);
 
         ImageView textLayer = new ImageView(this);
+        textLayer.setTag("previewFullText");
         textLayer.setScaleType(ImageView.ScaleType.FIT_XY);
         textLayer.setImageBitmap(previewTextBitmap(cfg, w, h, false));
         box.addView(textLayer, new FrameLayout.LayoutParams(-1, -1));
         return box;
+    }
+
+    /** 标题/文案只刷新已显示的预览文字，不整页重建，避免输入框失焦和轮播跳位。 */
+    private void refreshPreviewText() {
+        if (previewCarousel != null) previewCarousel.refreshText();
     }
 
     /** 卡片样式下的拟真小卡：头图 + 标题/倒计时 + 文案 + 进度条。 */
@@ -10878,6 +10888,7 @@ public class MainActivity extends Activity {
         String titleText = cfg.title == null || cfg.title.isEmpty()
                 ? "让眼睛休息一下" : cfg.title;
         TextView title = tv(titleText, 9.0f, titleC, true);
+        title.setTag("previewCardTitle");
         title.setMaxLines(1);
         title.setEllipsize(TextUtils.TruncateAt.END);
         titleRow.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
@@ -10898,6 +10909,7 @@ public class MainActivity extends Activity {
                 ? "放下手机，眺望远处，让眼睛和肩颈都放松一下。"
                 : cfg.message;
         TextView msg = tv(msgText, 6.5f, textC, false);
+        msg.setTag("previewCardMsg");
         msg.setLineSpacing(dp(1), 1f);
         msg.setMaxLines(2);
         msg.setEllipsize(TextUtils.TruncateAt.END);
@@ -11075,6 +11087,7 @@ public class MainActivity extends Activity {
             bgd.setStroke(Math.max(1, dp(1.0f)), DIVIDER);
             box.setBackground(bgd);
             ImageView textLayer = new ImageView(this);
+            textLayer.setTag("previewFullTextDark");
             textLayer.setScaleType(ImageView.ScaleType.FIT_XY);
             textLayer.setImageBitmap(previewTextBitmap(cfg, w, h, !dark));
             box.addView(textLayer, new FrameLayout.LayoutParams(-1, -1));
@@ -11193,6 +11206,32 @@ public class MainActivity extends Activity {
                     uiH.postDelayed(snapR, 120);
                 }
             });
+        }
+
+        /** 只刷新已物化页的文字；不重建页面，保留输入焦点与滚动位置。 */
+        void refreshText() {
+            for (int i = 0; i < pages.size(); i++) {
+                FrameLayout p = pages.get(i);
+                if (p.getChildCount() == 0) continue;
+                TextView title = (TextView) p.findViewWithTag("previewCardTitle");
+                if (title != null) {
+                    title.setText(cfg.title == null || cfg.title.isEmpty()
+                            ? "让眼睛休息一下" : cfg.title);
+                }
+                TextView msg = (TextView) p.findViewWithTag("previewCardMsg");
+                if (msg != null) {
+                    msg.setText(cfg.message == null || cfg.message.isEmpty()
+                            ? "放下手机，眺望远处，让眼睛和肩颈都放松一下。" : cfg.message);
+                }
+                ImageView full = (ImageView) p.findViewWithTag("previewFullText");
+                if (full != null && full.getWidth() > 0 && full.getHeight() > 0) {
+                    full.setImageBitmap(previewTextBitmap(cfg, full.getWidth(), full.getHeight(), false));
+                }
+                ImageView fullDark = (ImageView) p.findViewWithTag("previewFullTextDark");
+                if (fullDark != null && fullDark.getWidth() > 0 && fullDark.getHeight() > 0) {
+                    fullDark.setImageBitmap(previewTextBitmap(cfg, fullDark.getWidth(), fullDark.getHeight(), true));
+                }
+            }
         }
 
         private void updateHint() {
