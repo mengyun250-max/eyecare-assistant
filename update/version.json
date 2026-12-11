@@ -1,13 +1,13 @@
 {
-  "code": 773,
-  "name": "2.13.356",
-  "size": 349524,
-  "sha256": "6c78d266052f43446f2dada63c6ffd73b46c8ba2cf74555baadc63df80f10002",
-  "notes": "· 系统强制停止应用后，重新打开不再立刻补一次休息\n· 后台高耗电入口按品牌适配：vivo/iQOO 先到应用信息（后台高耗电在「电量」里），厂商页只作退路\n· 拟真预览卡按图片比例完整显示，横图/竖图不裁切、不左右留白\n· 预览样式可独立选择拟真/图片，不再影响真实提醒页\n· “休息不可跳过”开启后，预览中的“双击关闭”提示同步隐藏\n· 预览中切换「休息不可跳过」只刷新提示，不再重建整页/打断滚动\n· 后台高耗电副文改为简短通用文案\n· 权限设置区去掉冗余的总说明\n· 深色模式拟真预览卡增加描边，边界更清晰\n· 清理无障碍/媒体相关注释与无用分支\n· 无障碍状态改为以系统 Secure 列表为准并要求服务真实连接，系统关闭时不再误报已开启\n· 没有无障碍权限时用使用记录状态机兜底，长时间停留不再误判离开，切换应用更稳定",
+  "code": 780,
+  "name": "2.13.358",
+  "size": 349526,
+  "sha256": "129308bd29f0cb8d570319549b41d7fb060ecef4597bb4931c63921225ba1d22",
+  "notes": "· 背景多选删除按钮固定在弹窗底部，不随图片列表滚动\n· 删除撤销条不再定时消失，只保留“撤销”；点空白关闭并彻底删除\n· 多选点击与列表滚动更顺，减少切换卡顿\n· 修复部分构建包启动时媒体投屏前台服务导致的崩溃",
   "apk": [
-    "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_773.apk",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_773.apk",
-    "https://cdn.jsdelivr.net/gh/mengyun250-max/eyecare-assistant@main/update/eye_care_usage_773.apk"
+    "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_780.apk",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_780.apk",
+    "https://cdn.jsdelivr.net/gh/mengyun250-max/eyecare-assistant@main/update/eye_care_usage_780.apk"
   ],
-  "url": "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_773.apk"
+  "url": "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_780.apk"
 }

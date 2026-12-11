@@ -369,6 +369,7 @@ public class MainActivity extends Activity {
         Dbg.install(getApplicationContext());   // 进程级崩溃兜底：写 crash.log，再交给系统
         BgStore.migrate(getApplicationContext());
         BgStore.purgeDefaultImages(getApplicationContext());   // 清掉 2.5.2~2.5.4 留下的内置默认图
+        BgStore.purgeTrash(getApplicationContext());            // 永久撤销条不跨进程，冷启动清掉残留
         // 顺手清掉历史通知通道（旧通道是静默的，留着会在设置页里出现两条同名）
         try {
             android.app.NotificationManager nm =
@@ -7491,8 +7492,8 @@ public class MainActivity extends Activity {
 
     /** 删除某一张；删掉的正好是当前用的就把设置退回默认背景 */
     /**
-     * 删除背景图：先改名挪到回收位，界面上立刻消失；6 秒内可以撤销，超时才真删。
-     * 直接 delete 的话手一抖就没了，还要重新导入原图。
+     * 删除背景图：先改名挪到回收位，界面上立刻消失；撤销条关闭前一直可以撤销。
+     * 点空白 = 关闭撤销条并最终删除；点撤销 = 恢复。
      */
     private void deleteBgFile(final java.io.File f) {
         try {
@@ -7512,14 +7513,15 @@ public class MainActivity extends Activity {
                 @Override public void run() {
                     if (trash.renameTo(f)) render();
                 }
+            }, new Runnable() {
+                @Override public void run() {
+                    if (trash.exists()) trash.delete();
+                }
             });
-            uiH.postDelayed(new Runnable() {
-                @Override public void run() { trash.delete(); }
-            }, 6000);
         } catch (Throwable ignored) { }
     }
 
-    /** 批量删除前确认；删除后 6 秒内仍可撤销。用应用内自绘弹窗，避免系统白底弹窗和暗色界面割裂。 */
+    /** 批量删除前确认；删除后撤销条关闭前仍可撤销。用应用内自绘弹窗，避免系统白底弹窗和暗色界面割裂。 */
     private void confirmBgDelete(final java.util.List<java.io.File> files) {
         if (files == null || files.isEmpty()) return;
         final int n = files.size();
@@ -7534,7 +7536,7 @@ public class MainActivity extends Activity {
         cardBg.setStroke(dp(1f), dark ? 0x1FFFFFFF : 0x14000000);
         card.setBackground(cardBg);
         card.addView(tv(n == 1 ? "删除这张背景图？" : "删除 " + n + " 张背景图？", 17f, TITLE, true));
-        TextView msg = tv("删除后 6 秒内可撤销。", 12f, BODY, false);
+        TextView msg = tv("删除后可撤销；点空白彻底删除。", 12f, BODY, false);
         msg.setAlpha(0.8f);
         msg.setPadding(0, dp(6f), 0, 0);
         card.addView(msg);
@@ -7615,12 +7617,11 @@ public class MainActivity extends Activity {
                     }
                     render();
                 }
-            });
-            uiH.postDelayed(new Runnable() {
+            }, new Runnable() {
                 @Override public void run() {
                     for (java.io.File f : trashed) f.delete();
                 }
-            }, 6000);
+            });
         } catch (Throwable ignored) { }
     }
 
@@ -7647,8 +7648,15 @@ public class MainActivity extends Activity {
         startActivity(new Intent(this, UsageActivity.class));
     }
 
-    /** 底部一条黑色浮层，带「撤销」，6 秒后自动消失 */
-    private void showUndo(String msg, final Runnable undo) {
+    private android.app.Dialog undoDialog;
+
+    /** 底部撤销条：永久显示；点撤销恢复，点空白/返回关闭并最终删除 */
+    private void showUndo(String msg, final Runnable undo, final Runnable onClose) {
+        // 同一时间只留一条；出现新的删除时先结算上一条
+        if (undoDialog != null) {
+            try { undoDialog.dismiss(); } catch (Throwable ignored) { }
+            undoDialog = null;
+        }
         final android.app.Dialog d = new android.app.Dialog(this);
         d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
         LinearLayout r = new LinearLayout(this);
@@ -7661,14 +7669,26 @@ public class MainActivity extends Activity {
         r.addView(t);
         TextView u = tv("撤销", FS_ROW, 0xFFAEC6FF, true);
         u.setPadding(dp(14), dp(8), dp(14), dp(8));
+        final boolean[] restored = {false};
         u.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
+                restored[0] = true;
                 d.dismiss();
                 undo.run();
             }
         });
         r.addView(u);
         d.setContentView(r);
+        d.setCancelable(true);
+        d.setCanceledOnTouchOutside(true);
+        d.setOnDismissListener(new android.content.DialogInterface.OnDismissListener() {
+            @Override public void onDismiss(android.content.DialogInterface dialog) {
+                if (!restored[0]) {
+                    try { onClose.run(); } catch (Throwable ignored) { }
+                }
+                if (undoDialog == d) undoDialog = null;
+            }
+        });
         android.view.Window w = d.getWindow();
         if (w != null) {
             w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
@@ -7679,9 +7699,7 @@ public class MainActivity extends Activity {
             w.setAttributes(wl);
         }
         d.show();
-        uiH.postDelayed(new Runnable() {
-            @Override public void run() { try { d.dismiss(); } catch (Throwable ignored) { } }
-        }, 6000);
+        undoDialog = d;
     }
 
     /** 取图主色（缩到 1x1 取像素，够用且几乎零成本） */
@@ -9177,6 +9195,8 @@ public class MainActivity extends Activity {
         final boolean[] selecting = {false};
         final java.util.LinkedHashSet<String> picked = new java.util.LinkedHashSet<>();
         final Runnable[] build = new Runnable[1];
+        final TextView[] delRef = new TextView[1];
+        final int[] fileTotal = {0};
 
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
@@ -9205,6 +9225,13 @@ public class MainActivity extends Activity {
         body.setPadding(0, dp(FS_TINY), 0, 0);
         sc.addView(body);
         card.addView(sc, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // 固定 footer：删除按钮不随图片列表滚动，始终贴在模态框底部
+        final LinearLayout footer = new LinearLayout(this);
+        footer.setOrientation(LinearLayout.VERTICAL);
+        footer.setPadding(0, dp(6), 0, 0);
+        footer.setVisibility(View.GONE);
+        card.addView(footer, new LinearLayout.LayoutParams(-1, -2));
 
         selBtn.setOnClickListener(v -> {
             if (!selecting[0]) {
@@ -9240,8 +9267,12 @@ public class MainActivity extends Activity {
 
         build[0] = () -> {
             body.removeAllViews();
+            footer.removeAllViews();
+            footer.setVisibility(View.GONE);
+            delRef[0] = null;
             Config c = Config.load(this, null);
             final java.util.List<java.io.File> files = BgStore.list(this);
+            fileTotal[0] = files.size();
             String bk = c.breakBg == null ? "" : c.breakBg;
             final String cur = c.bgCurrent == null ? "" : c.bgCurrent;
             final boolean curImg = "img".equals(bk) && !cur.isEmpty()
@@ -9305,7 +9336,13 @@ public class MainActivity extends Activity {
                         iv.setOnClickListener(v -> {
                             if (selecting[0]) {
                                 if (!picked.remove(name)) picked.add(name);
-                                build[0].run();
+                                setPreviewTick(cell, picked.contains(name));
+                                title.setText("已选 " + picked.size() + " 张");
+                                hint.setText("点图片勾选，可批量删除");
+                                selBtn.setText(picked.size() >= fileTotal[0] ? "取消全选" : "全选");
+                                if (delRef[0] != null) {
+                                    delRef[0].setText("删除选中（" + picked.size() + "）");
+                                }
                                 return;
                             }
                             put("bgCurrent", name, "breakBg", "img");
@@ -9348,6 +9385,7 @@ public class MainActivity extends Activity {
 
             if (selecting[0]) {
                 TextView del = tv("删除选中（" + picked.size() + "）", 12f, ERROR, true);
+                delRef[0] = del;
                 del.setGravity(Gravity.CENTER);
                 del.setPadding(dp(FS_TINY), dp(8), dp(FS_TINY), dp(8));
                 del.setBackground(ripple(CHIP, 12));
@@ -9360,9 +9398,8 @@ public class MainActivity extends Activity {
                     for (java.io.File f : files) if (picked.contains(f.getName())) list.add(f);
                     confirmBgDelete(list);
                 });
-                LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, -2);
-                dlp.topMargin = dp(FS_TINY);
-                body.addView(del, dlp);
+                footer.addView(del, new LinearLayout.LayoutParams(-1, -2));
+                footer.setVisibility(View.VISIBLE);
                 return;
             }
             if (files.isEmpty()) {
@@ -11505,7 +11542,18 @@ public class MainActivity extends Activity {
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(18.0f), dp(18.0f), 51);
         tick.setPadding(dp(4.0f), dp(4.0f), dp(4.0f), dp(4.0f));
         tick.setBackground(bg(ACCENT, 8.0f));
+        tick.setTag("preview-tick");
         parent.addView(tick, lp);
+    }
+
+    /** 只更新单个格子的勾选角标，避免多选时重建整张网格。 */
+    private void setPreviewTick(FrameLayout parent, boolean checked) {
+        for (int i = parent.getChildCount() - 1; i >= 0; i--) {
+            if ("preview-tick".equals(parent.getChildAt(i).getTag())) {
+                parent.removeViewAt(i);
+            }
+        }
+        if (checked) addPreviewTick(parent);
     }
 
     private StaticLayout previewLayout(String str, float f, boolean z, int i, int i2, int i3, float f2) {

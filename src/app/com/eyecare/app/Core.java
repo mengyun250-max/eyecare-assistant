@@ -1829,6 +1829,17 @@ class BgStore {
         } catch (Throwable ignored) { }
     }
 
+    /** 永久撤销条只在当前进程有效；冷启动时把上次残留的待撤销文件清掉，避免占空间。 */
+    static void purgeTrash(Context c) {
+        try {
+            java.io.File[] fs = dir(c).listFiles();
+            if (fs == null) return;
+            for (java.io.File f : fs) {
+                if (f.getName().toLowerCase().startsWith("trash_")) f.delete();
+            }
+        } catch (Throwable ignored) { }
+    }
+
     /** 老版本单图 → 多图目录（只做一次，幂等） */
     static void migrate(Context c) {
         try {
