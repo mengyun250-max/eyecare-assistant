@@ -9422,9 +9422,8 @@ public class MainActivity extends Activity {
             close.setPadding(dp(FS_TINY), dp(8), dp(FS_TINY), dp(8));
             close.setBackground(ripple(CHIP, 12));
             close.setOnClickListener(v -> overlayCloseTop());
-            LinearLayout.LayoutParams bllp = new LinearLayout.LayoutParams(-1, -2);
-            bllp.topMargin = dp(FS_TINY);
-            body.addView(close, bllp);
+            footer.addView(close, new LinearLayout.LayoutParams(-1, -2));
+            footer.setVisibility(View.VISIBLE);
         };
         build[0].run();
 
