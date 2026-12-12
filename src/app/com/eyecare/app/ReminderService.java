@@ -144,7 +144,7 @@ public class ReminderService extends android.app.Service {
                 if (notificationManager != null && jCurrentTimeMillis - j > 60000) {
                     android.app.PendingIntent activity = android.app.PendingIntent.getActivity(context, 21, new android.content.Intent(context, (java.lang.Class<?>) com.eyecare.app.MainActivity.class).addFlags(268435456), 201326592);
                     android.app.Notification.Builder builder = new android.app.Notification.Builder(context, CH);
-                    builder.setSmallIcon(com.eyecare.app.R.drawable.ic_timer).setContentTitle(configLoad.title).setContentText("该让眼睛休息一下了 · 点此打开").setContentIntent(activity).setAutoCancel(true).setOnlyAlertOnce(true);
+                    builder.setSmallIcon(com.eyecare.app.R.drawable.ic_timer).setContentTitle(configLoad.title).setContentText("远眺 6 米，放松眼睛 · 点此打开").setContentIntent(activity).setAutoCancel(true).setOnlyAlertOnce(true);
                     notificationManager.notify(2406, builder.build());
                     context.getSharedPreferences("eyecare", 0).edit().putLong("fallbackNotiAt", jCurrentTimeMillis).apply();
                 }

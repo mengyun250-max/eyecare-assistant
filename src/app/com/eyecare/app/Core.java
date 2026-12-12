@@ -23,6 +23,8 @@ import java.util.Set;
 /** 配置读写 */
 class Config {
     private static final String P = "eyecare";
+    static final String DEF_TITLE = "休息一下，马上回来";
+    static final String DEF_MESSAGE = "看向 6 米外，放松眼睛；保持自然眨眼，再回到屏幕。";
     boolean enabled = true;
     int interval = ReminderService.DEF_INTERVAL;   // 秒；默认 20 分钟（20-20-20）
     int breakSec = ReminderService.DEF_BREAK;      // 秒；默认 20 秒
@@ -52,8 +54,8 @@ class Config {
     boolean cardBlur = false;     // 全屏页卡片底：false 清晰（默认）| true 磨砂模糊
     int bgIndex = 0;              // 顺序模式的游标   // 被最近任务划掉/一键清理后自动恢复
     String mode = "overlay";   // overlay | notify
-    String title = "让眼睛休息一下";
-    String message = "放下手机，眺望远处，让眼睛和肩颈都放松一下。休息片刻，我们再继续。";
+    String title = DEF_TITLE;
+    String message = DEF_MESSAGE;
     Set<String> whitelist = new HashSet<>();
     String fgSource = "auto";  // auto | a11y | usage
     boolean autoRestoreA11y = true;   // 无障碍被系统关掉时自动写回（需 WRITE_SECURE_SETTINGS）

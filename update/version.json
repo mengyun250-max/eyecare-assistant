@@ -1,13 +1,13 @@
 {
-  "code": 780,
-  "name": "2.13.358",
-  "size": 349526,
-  "sha256": "129308bd29f0cb8d570319549b41d7fb060ecef4597bb4931c63921225ba1d22",
-  "notes": "· 背景多选删除按钮固定在弹窗底部，不随图片列表滚动\n· 删除撤销条不再定时消失，只保留“撤销”；点空白关闭并彻底删除\n· 多选点击与列表滚动更顺，减少切换卡顿\n· 修复部分构建包启动时媒体投屏前台服务导致的崩溃",
+  "code": 781,
+  "name": "2.13.359",
+  "size": 349525,
+  "sha256": "ae2e78eeda058d5d44e238bbc166b9b781ff8c63d189ce27f8a5687d4b60c3d0",
+  "notes": "· 节奏改为办公 / 日常 / 高强度三档：40 分钟 / 40 秒、20 分钟 / 20 秒、10 分钟 / 20 秒；移除“恢复默认”，自定义值不高亮\n· 默认标题与文案更新：“休息一下，马上回来”“看向 6 米外，放松眼睛；保持自然眨眼，再回到屏幕。”；文字设置、预览与通知同步\n· 提醒页“整页”文案改为“全屏”；优化头部按钮按压反馈与背景页底部关闭按钮位置",
   "apk": [
-    "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_780.apk",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_780.apk",
-    "https://cdn.jsdelivr.net/gh/mengyun250-max/eyecare-assistant@main/update/eye_care_usage_780.apk"
+    "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_781.apk",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_781.apk",
+    "https://cdn.jsdelivr.net/gh/mengyun250-max/eyecare-assistant@main/update/eye_care_usage_781.apk"
   ],
-  "url": "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_780.apk"
+  "url": "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_781.apk"
 }

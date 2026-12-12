@@ -2271,6 +2271,41 @@ public class MainActivity extends Activity {
         return v;
     }
 
+    /** 节奏三档：办公 40/40、日常 20/20、高强度 10/20；自定义值不强行归类。 */
+    private LinearLayout rhythmPresetRow(final Config cfg) {
+        String[] names = {"办公", "日常", "高强度"};
+        int[][] presets = {{2400, 40}, {1200, 20}, {600, 20}};
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        for (int i = 0; i < names.length; i++) {
+            final int iv = presets[i][0];
+            final int bk = presets[i][1];
+            boolean on = cfg.interval == iv && cfg.breakSec == bk;
+            TextView ch = tv(names[i], FS_DIAG, on ? ACCENT_ON : BODY, true);
+            ch.setPadding(dp(8), dp(4), dp(8), dp(4));
+            ch.setBackground(ripple(on ? ACCENT : CHIP, R_TIGHT));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.leftMargin = dp(4);
+            ch.setLayoutParams(lp);
+            ch.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    try {
+                        put("breakSec", bk);
+                        applyInterval(iv);
+                        ReminderService.start(MainActivity.this);
+                        render();
+                    } catch (Throwable t) {
+                        android.util.Log.w("eyecare", "rhythm preset", t);
+                    }
+                }
+            });
+            row.addView(ch);
+        }
+        return row;
+    }
+
     /** 分段控件：全屏提醒 / 通知提醒 */
     private LinearLayout segmented(final String mode) {
         LinearLayout wrap = new LinearLayout(this);
@@ -6784,7 +6819,7 @@ public class MainActivity extends Activity {
         if (fontPageRefresh != null) fontPageRefresh.run();
     }
 
-    private String sample() { return "让眼睛休息一下 25"; }
+    private String sample() { return Config.DEF_TITLE + " 25"; }
 
     /** 后台下载字体到 files/fonts，完成后提示 */
     /**
@@ -8501,18 +8536,7 @@ public class MainActivity extends Activity {
 
         // 节奏
         LinearLayout c2 = card();
-        TextView resetRhythm = tv("恢复默认", FS_CAPTION, ACCENT, true);
-        resetRhythm.setPadding(dp(10), dp(4), 0, dp(4));
-        resetRhythm.setBackground(ripple(0x00000000, R_SMALL));
-        resetRhythm.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                put("breakSec", ReminderService.DEF_BREAK);      // 20 秒
-                applyInterval(ReminderService.DEF_INTERVAL);     // 20 分钟：保存 + 按新节奏重排
-                ReminderService.start(MainActivity.this);
-                render();                                        // 配置已变，重建节奏卡和下次提醒时间
-            }
-        });
-        c2.addView(headerRow(R.drawable.ic_timer, "节奏", resetRhythm));
+        c2.addView(headerRow(R.drawable.ic_timer, "节奏", rhythmPresetRow(cfg)));
         c2.addView(stepperRow(cfg.interval, cfg.breakSec));
         col.addView(c2);
 
@@ -8965,8 +8989,8 @@ public class MainActivity extends Activity {
             copyReset.setBackground(ripple(0x00000000, R_SMALL));
             copyReset.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
-                    put("title", "让眼睛休息一下",
-                            "message", "放下手机，眺望远处，让眼睛和肩颈都放松一下。休息片刻，我们再继续。");
+                    put("title", Config.DEF_TITLE,
+                            "message", Config.DEF_MESSAGE);
                     toastSaved("已恢复默认文案");
                     render();
                 }
@@ -10931,7 +10955,7 @@ public class MainActivity extends Activity {
         titleRow.setOrientation(LinearLayout.HORIZONTAL);
         titleRow.setGravity(Gravity.CENTER_VERTICAL);
         String titleText = cfg.title == null || cfg.title.isEmpty()
-                ? "让眼睛休息一下" : cfg.title;
+                ? Config.DEF_TITLE : cfg.title;
         TextView title = tv(titleText, 9.0f, titleC, true);
         title.setTag("previewCardTitle");
         title.setMaxLines(1);
@@ -10951,7 +10975,7 @@ public class MainActivity extends Activity {
         body.addView(titleRow);
 
         String msgText = cfg.message == null || cfg.message.isEmpty()
-                ? "放下手机，眺望远处，让眼睛和肩颈都放松一下。"
+                ? Config.DEF_MESSAGE
                 : cfg.message;
         TextView msg = tv(msgText, 6.5f, textC, false);
         msg.setTag("previewCardMsg");
@@ -11261,12 +11285,12 @@ public class MainActivity extends Activity {
                 TextView title = (TextView) p.findViewWithTag("previewCardTitle");
                 if (title != null) {
                     title.setText(cfg.title == null || cfg.title.isEmpty()
-                            ? "让眼睛休息一下" : cfg.title);
+                            ? Config.DEF_TITLE : cfg.title);
                 }
                 TextView msg = (TextView) p.findViewWithTag("previewCardMsg");
                 if (msg != null) {
                     msg.setText(cfg.message == null || cfg.message.isEmpty()
-                            ? "放下手机，眺望远处，让眼睛和肩颈都放松一下。" : cfg.message);
+                            ? Config.DEF_MESSAGE : cfg.message);
                 }
                 ImageView full = (ImageView) p.findViewWithTag("previewFullText");
                 if (full != null && full.getWidth() > 0 && full.getHeight() > 0) {

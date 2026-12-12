@@ -310,9 +310,8 @@ public class OverlayCard {
                 LinearLayout.LayoutParams.WRAP_CONTENT);
         card.addView(body, bodyLp);
 
-        String titleText = notEmpty(cfg.title) ? cfg.title : "让眼睛休息一下";
-        String msgText = notEmpty(cfg.message) ? cfg.message
-                : "放下手机，眺望远处，让眼睛和肩颈都放松一下。休息片刻，我们再继续。";
+        String titleText = notEmpty(cfg.title) ? cfg.title : Config.DEF_TITLE;
+        String msgText = notEmpty(cfg.message) ? cfg.message : Config.DEF_MESSAGE;
 
         LinearLayout titleRow = new LinearLayout(ctx);
         titleRow.setOrientation(LinearLayout.HORIZONTAL);
