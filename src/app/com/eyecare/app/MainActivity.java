@@ -1462,6 +1462,15 @@ public class MainActivity extends Activity {
         return new RippleDrawable(c, bg(fill, radius), bg(0xFFFFFFFF, radius));
     }
 
+    /** 顶部圆角的按压反馈：用于卡片第一行，避免出现直角灰色矩形。 */
+    private Drawable rippleTop(int fill, float radius) {
+        ColorStateList c = ColorStateList.valueOf(dark ? 0x33FFFFFF : 0x22000000);
+        GradientDrawable mask = bg(0xFFFFFFFF, 0);
+        float r = dp(radius);
+        mask.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+        return new RippleDrawable(c, bg(fill, 0), mask);
+    }
+
     /** 无底色行也给它点击反馈 */
     private void pressable(View v) {
         android.util.TypedValue out = new android.util.TypedValue();
@@ -13028,13 +13037,14 @@ public class MainActivity extends Activity {
         LinearLayout linearLayout6 = new LinearLayout(this);
         linearLayout6.setOrientation(1);
         linearLayout6.setBackground(bg(this.SOFT, 16.0f));
+        linearLayout6.setClipToOutline(true);
         LinearLayout.LayoutParams appCardLp = new LinearLayout.LayoutParams(-1, -2);
         appCardLp.topMargin = dp(12.0f);
         linearLayout.addView(linearLayout6, appCardLp);
         LinearLayout linearLayout7 = new LinearLayout(this);
         linearLayout7.setOrientation(0);
         linearLayout7.setGravity(16);
-        linearLayout7.setBackground(ripple(0, 0.0f));
+        linearLayout7.setBackground(rippleTop(0, 16.0f));
         linearLayout7.setPadding(dp(14.0f), 0, dp(14.0f), 0);
         linearLayout7.setMinimumHeight(dp(44.0f));
         linearLayout7.addView(tv("应用", 14.0f, this.TITLE, true));
