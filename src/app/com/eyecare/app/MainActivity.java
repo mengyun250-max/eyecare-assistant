@@ -1180,14 +1180,48 @@ public class MainActivity extends Activity {
         }
         long start = Config.quietNextStart(c, now);
         if (start <= 0L) return "适用日期为空";
-        long days = (start - now) / 86400000L;
-        String when;
-        if (days <= 0) when = "今天";
-        else if (days == 1) when = "明天";
-        else if (days == 2) when = "后天";
-        else if (days <= 6) when = weekdayName(start);
-        else when = Util.md(start);
-        return when + " " + hmOf(c.quietStart) + " 开始";
+        return quietStartWhen(c, start) + " " + hmOf(c.quietStart) + " 开始";
+    }
+
+    /** 下一次开始的相对日期：今天 / 明天 / 本周X / 下周X / 日期 */
+    private String quietStartWhen(Config c, long start) {
+        if (start <= 0L) return "";
+        long now = System.currentTimeMillis();
+        long today = dayStart(now);
+        long startDay = dayStart(start);
+        int diff = (int) ((startDay - today) / 86400000L);
+        int mask = c.quietDays & 0x7F;
+        long thisWeekStart = weekStart(now);
+        long nextWeekStart = thisWeekStart + 7L * 86400000L;
+        if (diff == 0) return "今天";
+        if (Integer.bitCount(mask) == 1) {
+            // 单日重复：用本周/下周，而不是“明天/后天”
+            return (startDay >= thisWeekStart && startDay < nextWeekStart)
+                    ? "本" + weekdayName(start) : "下" + weekdayName(start);
+        }
+        if (diff == 1) return "明天";
+        if (startDay < nextWeekStart) return "本" + weekdayName(start);
+        if (startDay < nextWeekStart + 7L * 86400000L) return "下" + weekdayName(start);
+        return Util.md(start);
+    }
+
+    private static long dayStart(long ts) {
+        java.util.Calendar cal = java.util.Calendar.getInstance();
+        cal.setTimeInMillis(ts);
+        cal.set(java.util.Calendar.HOUR_OF_DAY, 0);
+        cal.set(java.util.Calendar.MINUTE, 0);
+        cal.set(java.util.Calendar.SECOND, 0);
+        cal.set(java.util.Calendar.MILLISECOND, 0);
+        return cal.getTimeInMillis();
+    }
+
+    private static long weekStart(long ts) {
+        long day = dayStart(ts);
+        java.util.Calendar cal = java.util.Calendar.getInstance();
+        cal.setTimeInMillis(day);
+        int dow = cal.get(java.util.Calendar.DAY_OF_WEEK); // 周日=1
+        int offset = (dow + 5) % 7; // 周一=0
+        return day - offset * 86400000L;
     }
 
     /** 时段面板的状态行：关闭时隐藏，开启时按是否静默着色 */
@@ -1436,6 +1470,25 @@ public class MainActivity extends Activity {
         t1.setPadding(dp(8), 0, 0, 0);
         t1.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         r.addView(t1);
+        if (right != null) r.addView(right);
+        return r;
+    }
+
+    /** 标题后紧跟 i 标记，右侧控件仍贴右；用于提醒页样式说明。 */
+    private LinearLayout headerRowWithInfo(Drawable iconDrawable, String title, String tip, View right) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView iv = new ImageView(this);
+        int s = dp(16);
+        iv.setLayoutParams(new LinearLayout.LayoutParams(s, s));
+        iv.setImageDrawable(iconDrawable);
+        r.addView(iv);
+        TextView t1 = tv(title, FS_CARD, TITLE, true);
+        t1.setPadding(dp(8), 0, dp(2), 0);
+        r.addView(t1);
+        r.addView(infoDot(tip));
+        r.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
         if (right != null) r.addView(right);
         return r;
     }
@@ -8543,8 +8596,8 @@ public class MainActivity extends Activity {
         // 提醒方式
         LinearLayout c3 = card();
         final String modeTip = "overlay".equals(cfg.mode)
-                ? "以全屏方式显示休息倒计时，不切换当前应用。"
-                : "以通知形式提示休息，不覆盖当前应用。";
+                ? "以全屏方式显示休息倒计时。"
+                : "以通知形式提示休息。";
         c3.addView(headerRow(R.drawable.ic_volume, "提醒方式", infoDot(modeTip)));
         LinearLayout segWrap = new LinearLayout(this);
         segWrap.setPadding(0, dp(10), 0, dp(6));
@@ -8680,7 +8733,12 @@ public class MainActivity extends Activity {
 
         // 低频入口各自独立成行，避免把两件事挤在同一张卡里。
         // 低频入口各自独立成卡：每张卡对应一个动作，入口更明确
-        String dndMeta = cfg.quietOn ? quietRangeText(cfg) : "未开启";
+        String dndMeta = "未开启";
+        if (cfg.quietOn) {
+            long next = Config.quietNextStart(cfg, System.currentTimeMillis());
+            String when = quietStartWhen(cfg, next);
+            dndMeta = when.length() == 0 ? quietRangeText(cfg) : when + " " + quietRangeText(cfg);
+        }
         LinearLayout cDnd = card();
         cDnd.addView(entryRowMeta(R.drawable.ic_moon, "免打扰", dndMeta, BODY, new Runnable() {
             @Override public void run() { openQuietPage(); }
@@ -8725,7 +8783,8 @@ public class MainActivity extends Activity {
                 });
                 styleSeg.addView(ch);
             }
-            c9.addView(headerRow(new BellIcon(BODY), "提醒页", styleSeg));
+            String pageTip = "全屏模式展示完整休息页；卡片模式仅显示悬浮卡片。编辑功能仅作用于全屏提醒页。";
+            c9.addView(headerRowWithInfo(new BellIcon(BODY), "提醒页", pageTip, styleSeg));
 
             // 舞台：相册式轮播，主图居中、左右露出相邻图；滑动落定后切换当前背景
             LinearLayout.LayoutParams stageLp = new LinearLayout.LayoutParams(
@@ -12949,9 +13008,10 @@ public class MainActivity extends Activity {
         LinearLayout heroCol = new LinearLayout(this);
         heroCol.setOrientation(0);
         heroCol.setGravity(16);
-        heroCol.addView(tv("免打扰", 14.0f, this.TITLE, true));
+        heroCol.addView(tv("时段", 14.0f, this.TITLE, true));
         textViewTv3.setSingleLine(true);
         textViewTv3.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        textViewTv3.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams statusLp = new LinearLayout.LayoutParams(0, -2, 1.0f);
         statusLp.leftMargin = dp(8.0f);
         heroCol.addView(textViewTv3, statusLp);
@@ -12966,101 +13026,26 @@ public class MainActivity extends Activity {
         });
         linearLayout4.addView(eyeSwitchSw);
         linearLayout3.addView(linearLayout4);
-        linearLayout3.addView(divider());
-        final TextView textViewTv5 = tv(Config.daysLabel(configLoad.quietDays), 12.0f, this.TITLE, false);
-        final TextView textViewTv6 = tv(hmOf(configLoad.quietStart), 12.0f, this.TITLE, false);
-        final TextView textViewTv7 = tv(hmOf(configLoad.quietEnd), 12.0f, this.TITLE, false);
-        LinearLayout linearLayoutQuietRow = quietRow("适用日期", textViewTv5);
-        View.OnClickListener onClickListener = new View.OnClickListener() { // from class: com.eyecare.app.MainActivity.273
-            @Override // android.view.View.OnClickListener
-            public void onClick(View view) {
-                MainActivity.this.pickDays(new Runnable() { // from class: com.eyecare.app.MainActivity.273.1
-                    @Override // java.lang.Runnable
-                    public void run() {
+        final QuietScheduleLayout quietScheduleView = quietScheduleValue(configLoad);
+        LinearLayout linearLayoutQuietRow = quietScheduleRow(quietScheduleView);
+        linearLayoutQuietRow.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                MainActivity.this.pickDays(new Runnable() {
+                    @Override public void run() {
                         Config configLoad2 = Config.load(MainActivity.this, null);
-                        textViewTv5.setText(Config.daysLabel(configLoad2.quietDays));
-                        textViewTv6.setText(MainActivity.hmOf(configLoad2.quietStart));
-                        textViewTv7.setText(MainActivity.hmOf(configLoad2.quietEnd));
+                        setQuietScheduleText(quietScheduleView, configLoad2);
                         MainActivity.this.applyQuietStatus(textViewTv3, configLoad2);
                     }
                 });
             }
-        };
-        TextView textView = textViewTv6;
-        TextView textView2 = textViewTv7;
-        final TextView qStartV = textViewTv6;
-        final TextView qEndV = textViewTv7;
-        final TextView qStatusV = textViewTv3;
-        linearLayoutQuietRow.setOnClickListener(onClickListener);
+        });
         linearLayout3.addView(linearLayoutQuietRow);
-        linearLayout3.addView(divider());
-        LinearLayout linearLayout5 = new LinearLayout(this);
-        linearLayout5.setOrientation(0);
-        linearLayout5.setGravity(16);
-        linearLayout5.setPadding(0, dp(6.0f), 0, dp(6.0f));
-        linearLayout5.setMinimumHeight(dp(44.0f));
-        linearLayout5.addView(tv("时段", 12.0f, this.BODY, false), new LinearLayout.LayoutParams(0, -2, 1.0f));
-        textView.setPadding(dp(6.0f), dp(4.0f), dp(6.0f), dp(4.0f));
-        textView2.setPadding(dp(6.0f), dp(4.0f), dp(6.0f), dp(4.0f));
-        linearLayout5.addView(textView);
-        TextView textViewTv8 = tv("→", 12.0f, this.BODY, false);
-        textViewTv8.setAlpha(0.55f);
-        linearLayout5.addView(textViewTv8);
-        linearLayout5.addView(textView2);
-        linearLayout5.addView(quietChevron());
-        final Runnable runnable = new Runnable() { // from class: com.eyecare.app.MainActivity.274
-            @Override // java.lang.Runnable
-            public void run() {
-                MainActivity mainActivity = MainActivity.this;
-                mainActivity.pickClock("时段开始", Config.load(mainActivity, null).quietStart, new ClockPick() { // from class: com.eyecare.app.MainActivity.274.1
-                    @Override // com.eyecare.app.MainActivity.ClockPick
-                    public void onPick(int i) {
-                        MainActivity.this.put("quietStart", Integer.valueOf(i));
-                        MainActivity.this.applyQuietSchedule();
-                        qStartV.setText(MainActivity.hmOf(i));
-                        MainActivity.this.applyQuietStatus(qStatusV, Config.load(MainActivity.this, null));
-                    }
-                });
-            }
-        };
-        final Runnable runnable2 = new Runnable() { // from class: com.eyecare.app.MainActivity.275
-            @Override // java.lang.Runnable
-            public void run() {
-                MainActivity mainActivity = MainActivity.this;
-                mainActivity.pickClock("时段结束", Config.load(mainActivity, null).quietEnd, new ClockPick() { // from class: com.eyecare.app.MainActivity.275.1
-                    @Override // com.eyecare.app.MainActivity.ClockPick
-                    public void onPick(int i) {
-                        MainActivity.this.put("quietEnd", Integer.valueOf(i));
-                        MainActivity.this.applyQuietSchedule();
-                        qEndV.setText(MainActivity.hmOf(i));
-                        MainActivity.this.applyQuietStatus(qStatusV, Config.load(MainActivity.this, null));
-                    }
-                });
-            }
-        };
-        textView.setOnClickListener(new View.OnClickListener() { // from class: com.eyecare.app.MainActivity.276
-            @Override // android.view.View.OnClickListener
-            public void onClick(View view) {
-                runnable.run();
-            }
-        });
-        textView2.setOnClickListener(new View.OnClickListener() { // from class: com.eyecare.app.MainActivity.277
-            @Override // android.view.View.OnClickListener
-            public void onClick(View view) {
-                runnable2.run();
-            }
-        });
-        linearLayout5.setOnClickListener(new View.OnClickListener() { // from class: com.eyecare.app.MainActivity.278
-            @Override // android.view.View.OnClickListener
-            public void onClick(View view) {
-                runnable.run();
-            }
-        });
-        linearLayout3.addView(linearLayout5);
         LinearLayout linearLayout6 = new LinearLayout(this);
         linearLayout6.setOrientation(1);
         linearLayout6.setBackground(bg(this.SOFT, 16.0f));
         linearLayout6.setClipToOutline(true);
+        // 下方应用卡是高度基准，不额外加内容，只锁同一视觉下限
+        linearLayout6.setMinimumHeight(dp(112.0f));
         LinearLayout.LayoutParams appCardLp = new LinearLayout.LayoutParams(-1, -2);
         appCardLp.topMargin = dp(12.0f);
         linearLayout.addView(linearLayout6, appCardLp);
@@ -13116,9 +13101,7 @@ public class MainActivity extends Activity {
             public void run() {
                 Config configLoad2 = Config.load(MainActivity.this, null);
                 eyeSwitchSw.setChecked(configLoad2.quietOn);
-                textViewTv5.setText(Config.daysLabel(configLoad2.quietDays));
-                textViewTv6.setText(MainActivity.hmOf(configLoad2.quietStart));
-                textViewTv7.setText(MainActivity.hmOf(configLoad2.quietEnd));
+                setQuietScheduleText(quietScheduleView, configLoad2);
                 applyQuietStatus(textViewTv3, configLoad2);
                 renderQuietApps(configLoad2);
             }
@@ -13215,24 +13198,166 @@ public class MainActivity extends Activity {
         return go;
     }
 
+    private String quietScheduleText(Config c) {
+        return Config.daysLabel(c.quietDays) + "\u2002\u2002" + hmOf(c.quietStart) + " → " + hmOf(c.quietEnd);
+    }
+
+    /** 摘要时间用图1的箭头，不用中点 */
+    private String quietArrowRangeText(Config c) {
+        return quietRangeText(c).replace(" – ", " → ");
+    }
+
+    /**
+     * 「适用」行：单行时日期+两个空格+时间整块靠右；
+     * 多行时切换成悬挂布局，日期从周一起始列换行，时间固定右端。
+     */
+    private LinearLayout quietScheduleRow(final QuietScheduleLayout value) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(8), 0, dp(8));
+        row.setMinimumHeight(dp(44));
+        TextView l = tv("适用", FS_LABEL, BODY, false);
+        row.addView(l);
+        LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        vlp.leftMargin = dp(8);
+        row.addView(value, vlp);
+        TextView go = quietChevron();
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        glp.leftMargin = dp(6);
+        row.addView(go, glp);
+        return row;
+    }
+
+    private QuietScheduleLayout quietScheduleValue(Config c) {
+        QuietScheduleLayout v = new QuietScheduleLayout();
+        setQuietScheduleText(v, c);
+        return v;
+    }
+
+    private void setQuietScheduleText(QuietScheduleLayout v, Config c) {
+        v.setSchedule(Config.daysLabel(c.quietDays), quietArrowRangeText(c));
+    }
+
+    private final class QuietScheduleLayout extends FrameLayout {
+        private final TextView days;
+        private final TextView time;
+        private int gap;
+        private boolean oneLine;
+
+        QuietScheduleLayout() {
+            super(MainActivity.this);
+            days = tv("", 12f, TITLE, false);
+            days.setSingleLine(false);
+            days.setGravity(Gravity.START);
+            days.setFontFeatureSettings("tnum");
+            time = tv("", 12f, TITLE, false);
+            time.setSingleLine(true);
+            time.setGravity(Gravity.RIGHT);
+            time.setFontFeatureSettings("tnum");
+            addView(days, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            addView(time, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+
+        void setSchedule(String dayText, String timeText) {
+            days.setText(dayText);
+            time.setText(timeText);
+            requestLayout();
+        }
+
+        @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            int width = View.MeasureSpec.getSize(widthMeasureSpec);
+            if (width <= 0) width = getSuggestedMinimumWidth();
+            days.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            time.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            int oneLineDays = days.getMeasuredWidth();
+            int timeWidth = time.getMeasuredWidth();
+            gap = (int) Math.ceil(days.getPaint().measureText("  "));
+            oneLine = oneLineDays + gap + timeWidth <= width;
+            if (!oneLine) {
+                int daysWidth = Math.max(0, width - timeWidth - gap);
+                days.measure(View.MeasureSpec.makeMeasureSpec(daysWidth, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            }
+            int height = Math.max(days.getMeasuredHeight(), time.getMeasuredHeight());
+            setMeasuredDimension(width, height);
+        }
+
+        @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+            int width = right - left;
+            int height = bottom - top;
+            int tw = time.getMeasuredWidth();
+            int th = time.getMeasuredHeight();
+            int timeTop = (height - th) / 2;
+            time.layout(width - tw, timeTop, width, timeTop + th);
+            int dw = days.getMeasuredWidth();
+            int dh = days.getMeasuredHeight();
+            if (oneLine) {
+                int daysLeft = width - tw - gap - dw;
+                int daysTop = (height - dh) / 2;
+                days.layout(daysLeft, daysTop, daysLeft + dw, daysTop + dh);
+            } else {
+                days.layout(0, 0, dw, dh);
+            }
+        }
+    }
+
     /** 免打扰页里的一行：左侧标签，右侧可点的值 + 箭头 */
     private LinearLayout quietRow(String label, final TextView value) {
+        return quietRow(label, value, false);
+    }
+
+    /** wrapValue=true：值占剩余宽度，允许换行，标签不被挤掉 */
+    private LinearLayout quietRow(String label, final TextView value, boolean wrapValue) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, dp(8), 0, dp(8));
         row.setMinimumHeight(dp(44));
         TextView l = tv(label, FS_LABEL, BODY, false);
-        row.addView(l, new LinearLayout.LayoutParams(0,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        value.setSingleLine(true);
+        if (wrapValue) {
+            row.addView(l, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        } else {
+            row.addView(l, new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        value.setSingleLine(!wrapValue);
         value.setFontFeatureSettings("tnum");
-        row.addView(value);
+        if (wrapValue) {
+            value.setEllipsize(null);
+            // 换行后各行从同一左边缘开始；外层仍靠右，短文本不会被拉左
+            value.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            LinearLayout valueWrap = new LinearLayout(this);
+            valueWrap.setOrientation(LinearLayout.HORIZONTAL);
+            valueWrap.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+            valueWrap.addView(value, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            vlp.leftMargin = dp(8);
+            row.addView(valueWrap, vlp);
+        } else {
+            row.addView(value);
+        }
         TextView go = tv("›", FS_LABEL, BODY, false);
-        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        glp.leftMargin = dp(6);
-        row.addView(go, glp);
+        if (wrapValue) {
+            FrameLayout tail = new FrameLayout(this);
+            tail.addView(go, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+            row.addView(tail, new LinearLayout.LayoutParams(dp(48), ViewGroup.LayoutParams.MATCH_PARENT));
+        } else {
+            LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            glp.leftMargin = dp(6);
+            row.addView(go, glp);
+        }
         return row;
     }
 
@@ -13363,6 +13488,7 @@ public class MainActivity extends Activity {
         LinearLayout btns = new LinearLayout(this);
         btns.setOrientation(LinearLayout.HORIZONTAL);
         btns.setGravity(Gravity.END);
+        btns.setPadding(0, dp(12), 0, 0);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         blp.rightMargin = dp(8);

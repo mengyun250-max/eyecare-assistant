@@ -1,13 +1,13 @@
 {
-  "code": 781,
-  "name": "2.13.359",
+  "code": 782,
+  "name": "2.13.360",
   "size": 349525,
-  "sha256": "ae2e78eeda058d5d44e238bbc166b9b781ff8c63d189ce27f8a5687d4b60c3d0",
-  "notes": "· 节奏改为办公 / 日常 / 高强度三档：40 分钟 / 40 秒、20 分钟 / 20 秒、10 分钟 / 20 秒；移除“恢复默认”，自定义值不高亮\n· 默认标题与文案更新：“休息一下，马上回来”“看向 6 米外，放松眼睛；保持自然眨眼，再回到屏幕。”；文字设置、预览与通知同步\n· 提醒页“整页”文案改为“全屏”；优化头部按钮按压反馈与背景页底部关闭按钮位置",
+  "sha256": "0adb8ff7bb35e7a0694d356fcf69728981f7f247b2c641d22c491b79c8ab5158",
+  "notes": "· 免打扰「适用日期与时段」布局优化：单行日期与时段整体右对齐；多行日期左对齐、时间固定右端；开始/结束与按钮间距调整\n· 提醒页新增样式说明入口；提醒方式说明精简\n· 其他界面细节优化",
   "apk": [
-    "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_781.apk",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_781.apk",
-    "https://cdn.jsdelivr.net/gh/mengyun250-max/eyecare-assistant@main/update/eye_care_usage_781.apk"
+    "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_782.apk",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_782.apk",
+    "https://cdn.jsdelivr.net/gh/mengyun250-max/eyecare-assistant@main/update/eye_care_usage_782.apk"
   ],
-  "url": "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_781.apk"
+  "url": "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_782.apk"
 }
