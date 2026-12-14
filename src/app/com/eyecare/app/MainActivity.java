@@ -7746,7 +7746,102 @@ public class MainActivity extends Activity {
                     .show();
             return;
         }
-        startActivity(new Intent(this, UsageActivity.class));
+        showUsageModal();
+    }
+
+    /** 用眼数据模态框：复用历史记录的圆角遮罩外壳，内容较大并随横竖屏/安全区自适应。 */
+    private void showUsageModal() {
+        final FrameLayout frame = new FrameLayout(this);
+        frame.setBackgroundColor(SCRIM);
+
+        final LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable cardBg = new GradientDrawable();
+        cardBg.setCornerRadius(dp(24.0f));
+        cardBg.setColor(dark ? 0xFF0A0F18 : 0xFFF2F4F7);
+        cardBg.setStroke(dp(1.0f), dark ? 0x1FFFFFFF : 0x14000000);
+        card.setBackground(cardBg);
+        card.setClipToOutline(true);
+
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(dp(12.0f), dp(12.0f), dp(12.0f), dp(4.0f));
+        TextView title = tv("用眼数据", 17.0f, TITLE, true);
+        title.setLayoutParams(new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        head.addView(title);
+        FrameLayout close = new FrameLayout(this);
+        close.setContentDescription("关闭");
+        close.setBackground(ripple(0, 22.0f));
+        close.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { overlayCloseTop(); }
+        });
+        ImageView closeIcon = icon(R.drawable.ic_close, BODY, 24.0f);
+        close.addView(closeIcon, new FrameLayout.LayoutParams(dp(24.0f), dp(24.0f), Gravity.CENTER));
+        LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(dp(44.0f), dp(44.0f));
+        closeLp.leftMargin = dp(8.0f);
+        head.addView(close, closeLp);
+        card.addView(head, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        UsagePanel panel = new UsagePanel(this, true);
+        card.addView(panel, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        frame.addView(card, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+        frame.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            @Override public void onLayoutChange(View v, int l, int t, int r, int b,
+                                                 int ol, int ot, int or, int ob) {
+                if (r - l == or - ol && b - t == ot - ob) return;
+                fitUsageModal(frame, card, r - l, b - t, Ui.bars(v));
+            }
+        });
+        frame.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+            @Override public WindowInsets onApplyWindowInsets(View v, WindowInsets in) {
+                int[] b = new int[4];
+                Ui.bars(in, b);
+                fitUsageModal(frame, card, v.getWidth(), v.getHeight(), b);
+                return in;
+            }
+        });
+        int sw = sv != null && sv.getWidth() > 0 ? sv.getWidth() : Ui.wPx(this);
+        int sh = sv != null && sv.getHeight() > 0 ? sv.getHeight() : Ui.hPx(this);
+        fitUsageModal(frame, card, sw, sh, sv != null ? Ui.bars(sv) : new int[4]);
+
+        overlayShowPage(frame, false, null, "usage");
+        panel.refresh();
+    }
+
+    private void fitUsageModal(FrameLayout frame, View card, int w, int h, int[] b) {
+        if (w <= 0 || h <= 0) return;
+        if (b == null || b.length < 4) b = new int[4];
+        int hMargin = dp(6.0f);
+        int vMargin = dp(10.0f);
+        int padL = b[0] + hMargin;
+        int padT = b[1] + vMargin;
+        int padR = b[2] + hMargin;
+        int padB = b[3] + vMargin;
+        if (frame.getPaddingLeft() != padL || frame.getPaddingTop() != padT
+                || frame.getPaddingRight() != padR || frame.getPaddingBottom() != padB) {
+            frame.setPadding(padL, padT, padR, padB);
+        }
+        int availW = w - padL - padR;
+        int availH = h - padT - padB;
+        if (availW <= 0 || availH <= 0) return;
+        int cardW = Math.min(availW, dp(w > h ? 760.0f : 460.0f));
+        int cardH = Math.min(availH, dp(760.0f));
+        ViewGroup.LayoutParams lp = card.getLayoutParams();
+        if (lp instanceof FrameLayout.LayoutParams) {
+            FrameLayout.LayoutParams flp = (FrameLayout.LayoutParams) lp;
+            if (flp.width != cardW || flp.height != cardH || flp.gravity != Gravity.CENTER) {
+                flp.width = cardW;
+                flp.height = cardH;
+                flp.gravity = Gravity.CENTER;
+                card.setLayoutParams(flp);
+            }
+        }
     }
 
     private android.app.Dialog undoDialog;
@@ -7842,6 +7937,8 @@ public class MainActivity extends Activity {
                     openHistCleanPicker();
                 } else if ("whitelist".equals(t)) {
                     openQuietPage();
+                } else if ("usage".equals(t)) {
+                    if (Permissions.usageSt(this).ok()) showUsageModal();
                 }
                 // bggfull（背景大图）不恢复：它是看一眼就关的视图
             } catch (Throwable ignored) { }
@@ -13743,6 +13840,7 @@ public class MainActivity extends Activity {
 
         final Set<String> sel = new HashSet<>(Config.load(this, null).whitelist);
         final boolean wide = Ui.tablet(this) || Ui.wDp(this) >= 540;
+        final boolean landscape = Ui.wDp(this) > Ui.hDp(this);
 
         FrameLayout wlHolder = new FrameLayout(this);
         wlHolder.setBackgroundColor(SCRIM);
@@ -13753,7 +13851,8 @@ public class MainActivity extends Activity {
         root.setBackground(rbg);
         root.setPadding(dp(16), dp(15), dp(16), dp(12));
         wlHolder.addView(root, new FrameLayout.LayoutParams(
-                Ui.dialogW(this, wide ? 0.88f : 0.92f, wide ? 680 : 480),
+                landscape ? Ui.dialogW(this, 0.94f, 760)
+                        : Ui.dialogW(this, wide ? 0.88f : 0.92f, wide ? 680 : 480),
                 Ui.dialogH(this, 0.78f, 740),
                 Gravity.CENTER));
 
@@ -13762,7 +13861,10 @@ public class MainActivity extends Activity {
         hd.setOrientation(LinearLayout.HORIZONTAL);
         hd.setGravity(Gravity.CENTER_VERTICAL);
         final TextView title = tv("免打扰应用", FS_H2, TITLE, true);
-        title.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        title.setLayoutParams(landscape
+                ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT)
+                : new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         hd.addView(title);
         final FrameLayout doneTop = new FrameLayout(this);
         doneTop.setContentDescription("关闭");
@@ -13800,10 +13902,18 @@ public class MainActivity extends Activity {
         et.setHintTextColor(BODY);
         et.setBackground(bg(CHIP, R_PILL));
         et.setPadding(dp(12), dp(8), dp(12), dp(8));
-        LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        elp.topMargin = dp(10);
-        appPane.addView(et, elp);
+        if (landscape) {
+            et.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(0, dp(38f), 1f);
+            elp.leftMargin = dp(10);
+            elp.rightMargin = dp(4);
+            hd.addView(et, 1, elp);
+        } else {
+            LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            elp.topMargin = dp(10);
+            appPane.addView(et, elp);
+        }
 
         // 第 2 层：四段等宽分类胶囊（计数直接融进标签，砍掉原已选横滑条与统计行）
         final int[] tab = {0};   // 0 全部 / 1 常用 / 2 游戏 / 3 已选
@@ -13826,10 +13936,24 @@ public class MainActivity extends Activity {
             if (ti > 0) lp.leftMargin = dp(6);
             filterRow.addView(c, lp);
         }
-        LinearLayout.LayoutParams flp0 = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        flp0.topMargin = dp(8);
-        appPane.addView(filterRow, flp0);
+        final LinearLayout controlsRow;
+        if (landscape) {
+            controlsRow = new LinearLayout(this);
+            controlsRow.setOrientation(LinearLayout.HORIZONTAL);
+            controlsRow.setGravity(Gravity.CENTER_VERTICAL);
+            controlsRow.addView(filterRow, new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            clp.topMargin = dp(8);
+            appPane.addView(controlsRow, clp);
+        } else {
+            controlsRow = null;
+            LinearLayout.LayoutParams flp0 = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            flp0.topMargin = dp(8);
+            appPane.addView(filterRow, flp0);
+        }
 
 
 
@@ -13878,25 +14002,32 @@ public class MainActivity extends Activity {
 
 
 
-        // 底栏：已选汇总 + 批量操作（勾选即时保存）
-        LinearLayout btns = new LinearLayout(this);
-        btns.setOrientation(LinearLayout.HORIZONTAL);
-        btns.setGravity(Gravity.CENTER_VERTICAL);
-        btns.setPadding(0, dp(8), 0, 0);
-
+        // 底栏：已选汇总 + 批量操作（勾选即时保存）；横屏并入分类行，把高度留给列表
         final TextView cnt = tv("", FS_BODY_S, BODY, false);
-        cnt.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        btns.addView(cnt);
-
         LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         al.leftMargin = dp(6);
-        btns.addView(qAll, al);
         LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         nl.leftMargin = dp(6);
-        btns.addView(qNone, nl);
-        root.addView(btns);
+        if (controlsRow != null) {
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            clp.leftMargin = dp(10);
+            controlsRow.addView(cnt, clp);
+            controlsRow.addView(qAll, al);
+            controlsRow.addView(qNone, nl);
+        } else {
+            LinearLayout btns = new LinearLayout(this);
+            btns.setOrientation(LinearLayout.HORIZONTAL);
+            btns.setGravity(Gravity.CENTER_VERTICAL);
+            btns.setPadding(0, dp(8), 0, 0);
+            cnt.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            btns.addView(cnt);
+            btns.addView(qAll, al);
+            btns.addView(qNone, nl);
+            root.addView(btns);
+        }
 
         final Runnable commit = new Runnable() {
             @Override public void run() { put("whitelist", new java.util.HashSet<>(sel)); }
@@ -13945,12 +14076,15 @@ public class MainActivity extends Activity {
         final boolean[] asciiQuery = {false};
 
         final Runnable[] renderRef = new Runnable[1];
+        final int listCols = landscape
+                ? (Ui.wDp(this) >= 760 ? 4 : 3)
+                : (wide ? 2 : 1);
         final Runnable renderList = new Runnable() {
             @Override public void run() {
                 list.removeAllViews();
                 int total = matchedAll.size();
                 int n = total;
-                int cols = wide ? 2 : 1;
+                int cols = listCols;
                 for (int m = 0; m < n; m += cols) {
                     if (cols == 1) {
                         int i = matchedAll.get(m);

@@ -36,6 +36,7 @@ import java.util.Calendar;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -54,6 +55,7 @@ public final class UsagePanel extends FrameLayout {
     private static final int WC = ViewGroup.LayoutParams.WRAP_CONTENT;
 
     private final Context ctx;
+    private final boolean embedded;
 
     private final int bgColor;
     private final int cardColor;
@@ -97,6 +99,8 @@ public final class UsagePanel extends FrameLayout {
     private boolean lineMode = false;
     private int mode = MODE_TODAY;
     private volatile int availDays = -1;
+    private static volatile long availDaysDay = -1L;
+    private static volatile int availDaysCached = -1;
     private long anchorDay = -1L;
     private int lastDataMode = -1;
     private long lastDataAnchor = -1L;
@@ -115,10 +119,10 @@ public final class UsagePanel extends FrameLayout {
     private Runnable skelTask;
     private long skelShownAt;
     private boolean skelShown;
-    private static Snapshot cacheSnap;
-    private static long cacheAt;
-    private static int cacheMode = -1;
-    private static long cacheAnchor = -1L;
+    private static final LinkedHashMap<String, Snapshot> snapCache = new LinkedHashMap<>();
+    private static final HashMap<String, Long> snapCacheAt = new HashMap<>();
+    private static final int SNAP_CACHE_MAX = 4;
+    private static final HashMap<String, Drawable> iconCache = new HashMap<>();
     private static final long CACHE_MS = 5 * 60 * 1000L;
 
     private static final int MODE_TODAY = 0;
@@ -129,7 +133,13 @@ public final class UsagePanel extends FrameLayout {
     private static final int MODE_CUSTOM = 5;
 
     public UsagePanel(Context c) {
+        this(c, false);
+    }
+
+    /** embedded=true 时由外层模态框提供标题栏和关闭按钮，面板只负责可滚动内容。 */
+    public UsagePanel(Context c, boolean embedded) {
         super(c);
+        this.embedded = embedded;
         Context appCtx = c.getApplicationContext();
         ctx = appCtx != null ? appCtx : c;
 
@@ -147,7 +157,7 @@ public final class UsagePanel extends FrameLayout {
         trackColor = Color.parseColor(dark ? "#1D2A3C" : "#E3E9F1");
         dividerColor = Color.parseColor(dark ? "#1A2637" : "#E6ECF4");
 
-        setBackgroundColor(bgColor);
+        setBackgroundColor(embedded ? Color.TRANSPARENT : bgColor);
 
         scroll = new ScrollView(ctx);
         scroll.setFillViewport(true);
@@ -155,30 +165,33 @@ public final class UsagePanel extends FrameLayout {
 
         LinearLayout col = new LinearLayout(ctx);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(16), dp(14), dp(16), dp(22));
+        col.setPadding(dp(embedded ? 12f : 16f), dp(embedded ? 0f : 14f),
+                dp(embedded ? 12f : 16f), dp(22));
         scroll.addView(col, new FrameLayout.LayoutParams(MP, WC));
         addView(scroll, new FrameLayout.LayoutParams(MP, MP));
 
         // ---- 标题 + 关闭 ----
-        LinearLayout head = new LinearLayout(ctx);
-        head.setOrientation(LinearLayout.HORIZONTAL);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = text("用眼数据", 24, titleColor, true);
-        title.setLetterSpacing(0.02f);
-        title.setLayoutParams(new LinearLayout.LayoutParams(0, WC, 1f));
-        TextView close = text("✕", 17, bodyColor, false);
-        close.setGravity(Gravity.CENTER);
-        close.setPadding(dp(10), dp(4), dp(10), dp(4));
-        close.setBackground(round(chipColor, 14));
-        close.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                dismissHourSheet();
-                if (onClose != null) onClose.run();
-            }
-        });
-        head.addView(title);
-        head.addView(close);
-        col.addView(head, new LinearLayout.LayoutParams(MP, WC));
+        if (!embedded) {
+            LinearLayout head = new LinearLayout(ctx);
+            head.setOrientation(LinearLayout.HORIZONTAL);
+            head.setGravity(Gravity.CENTER_VERTICAL);
+            TextView title = text("用眼数据", 24, titleColor, true);
+            title.setLetterSpacing(0.02f);
+            title.setLayoutParams(new LinearLayout.LayoutParams(0, WC, 1f));
+            TextView close = text("✕", 17, bodyColor, false);
+            close.setGravity(Gravity.CENTER);
+            close.setPadding(dp(10), dp(4), dp(10), dp(4));
+            close.setBackground(round(chipColor, 14));
+            close.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    dismissHourSheet();
+                    if (onClose != null) onClose.run();
+                }
+            });
+            head.addView(title);
+            head.addView(close);
+            col.addView(head, new LinearLayout.LayoutParams(MP, WC));
+        }
 
         // ---- 24 小时图表卡片 ----
         LinearLayout chartCard = new LinearLayout(ctx);
@@ -187,7 +200,7 @@ public final class UsagePanel extends FrameLayout {
         chartCard.setBackground(roundGrad(dark ? 0xFF17243A : 0xFFFFFFFF,
                 dark ? 0xFF0F1929 : 0xFFFDFEFF, 24));
         LinearLayout.LayoutParams chartCardLp = new LinearLayout.LayoutParams(MP, WC);
-        chartCardLp.topMargin = dp(14);
+        chartCardLp.topMargin = dp(embedded ? 8 : 14);
         col.addView(chartCard, chartCardLp);
 
         LinearLayout chartHead = new LinearLayout(ctx);
@@ -406,16 +419,22 @@ public final class UsagePanel extends FrameLayout {
         if (!s.ok) return s;
         long today = startOfDay(System.currentTimeMillis());
         if (availDays < 0) {
-            int n = 0;
-            try {
-                long from = addDays(today, -(UsageEngine.MAX_DAYS - 1));
-                long first = UsageEngine.earliestDataDay(ctx, from, addDays(today, 1));
-                if (first > 0L && first <= today) {
-                    n = (int) ((today - first) / 86400000L) + 1;
-                }
-            } catch (Throwable ignored) { n = 0; }
-            if (n > UsageEngine.MAX_DAYS) n = UsageEngine.MAX_DAYS;
-            availDays = n;
+            if (availDaysDay == today && availDaysCached >= 0) {
+                availDays = availDaysCached;
+            } else {
+                int n = 0;
+                try {
+                    long from = addDays(today, -(UsageEngine.MAX_DAYS - 1));
+                    long first = UsageEngine.earliestDataDay(ctx, from, addDays(today, 1));
+                    if (first > 0L && first <= today) {
+                        n = (int) ((today - first) / 86400000L) + 1;
+                    }
+                } catch (Throwable ignored) { n = 0; }
+                if (n > UsageEngine.MAX_DAYS) n = UsageEngine.MAX_DAYS;
+                availDays = n;
+                availDaysCached = n;
+                availDaysDay = today;
+            }
         }
         try {
             if (mode == MODE_TODAY) {
@@ -444,27 +463,6 @@ public final class UsagePanel extends FrameLayout {
                 s.day = UsageEngine.dayAt(ctx, day);
                 s.continuousMs = 0L;
                 s.br = UsageEngine.breaksBetween(ctx, day, day + 86400000L);
-            }
-        } catch (Throwable ignored) { }
-        try {
-            if (s.isRange && s.range != null) {
-                int n = s.range.size();
-                long sum = 0L;
-                for (int i = 0; i < n; i++) {
-                    UsageEngine.DayUse d = s.range.get(i);
-                    if (d != null) sum += d.screenOnMs;
-                }
-                s.avgMs = n > 0 ? sum / n : 0L;
-            } else if (s.day != null) {
-                long dayStart = s.day.dayStart;
-                if (mode == MODE_TODAY) {
-                    long now = System.currentTimeMillis();
-                    long prev = addDays(dayStart, -1);
-                    s.cmpMs = UsageEngine.screenOnBetween(ctx, prev,
-                            prev + (now - dayStart));
-                } else {
-                    s.cmpMs = UsageEngine.screenOnBetween(ctx, addDays(dayStart, -1), dayStart);
-                }
             }
         } catch (Throwable ignored) { }
         s.icons = loadIcons(s.day);
@@ -519,9 +517,7 @@ public final class UsagePanel extends FrameLayout {
         for (int i = 0; i < use.apps.size(); i++) {
             UsageEngine.AppUse a = use.apps.get(i);
             if (a == null || a.pkg == null || map.containsKey(a.pkg)) continue;
-            Drawable d = null;
-            try { d = pm.getApplicationIcon(a.pkg); } catch (Throwable ignored) { }
-            // 取图失败不写缓存：留空，下次打开重新尝试。
+            Drawable d = loadIcon(pm, a.pkg);
             if (d != null) map.put(a.pkg, d);
         }
         return map;
@@ -616,12 +612,27 @@ public final class UsagePanel extends FrameLayout {
         for (int i = 0; i < day.apps.size(); i++) {
             UsageEngine.AppUse a = day.apps.get(i);
             if (a == null || a.pkg == null || map.containsKey(a.pkg)) continue;
-            Drawable d = null;
-            try { d = pm.getApplicationIcon(a.pkg); } catch (Throwable ignored) { }
-            // 取图失败不写缓存：留空，渲染时用默认图标，下次刷新重新尝试。
+            Drawable d = loadIcon(pm, a.pkg);
             if (d != null) map.put(a.pkg, d);
         }
         return map;
+    }
+
+    private Drawable loadIcon(PackageManager pm, String pkg) {
+        if (pkg == null) return null;
+        synchronized (iconCache) {
+            Drawable cached = iconCache.get(pkg);
+            if (cached != null) return cached;
+        }
+        if (pm == null) return null;
+        Drawable d = null;
+        try { d = pm.getApplicationIcon(pkg); } catch (Throwable ignored) { }
+        if (d != null) {
+            synchronized (iconCache) {
+                if (iconCache.size() < 256) iconCache.put(pkg, d);
+            }
+        }
+        return d;
     }
 
     /** 渲染兜底用的系统默认图标；只用于显示，不写进图标缓存。 */
@@ -643,17 +654,6 @@ public final class UsagePanel extends FrameLayout {
     // ---------- 渲染 ----------
 
     private void render(Snapshot s) {
-        if (skelShown) {
-            long shown = SystemClock.elapsedRealtime() - skelShownAt;
-            if (shown < 280L) {
-                final Snapshot once = s;
-                final int myGen = gen;
-                postDelayed(new Runnable() {
-                    @Override public void run() { if (myGen == gen) render(once); }
-                }, 280L - shown);
-                return;
-            }
-        }
         if (skelTask != null) { removeCallbacks(skelTask); skelTask = null; }
         hideSkeleton(true);
         everRendered = true;
@@ -954,7 +954,7 @@ public final class UsagePanel extends FrameLayout {
             return;
         }
 
-        int total = Math.min(apps.size(), 20);
+        int total = apps.size();
         if (appRightTv != null) appRightTv.setText("共 " + total + " 个");
         long maxMs = 1;
         long sumMs = Math.max(1, day.totalForegroundMs);
@@ -1057,20 +1057,47 @@ public final class UsagePanel extends FrameLayout {
     }
 
     private boolean renderCacheIfFresh() {
-        if (cacheSnap == null || cacheMode != mode) return false;
-        long anchor = anchorDay > 0 ? anchorDay : startOfDay(System.currentTimeMillis());
-        if (cacheAnchor != anchor) return false;
-        if (SystemClock.elapsedRealtime() - cacheAt > CACHE_MS) return false;
-        render(cacheSnap);
+        String key = cacheKey();
+        Snapshot cached;
+        long at;
+        synchronized (snapCache) {
+            cached = snapCache.get(key);
+            Long t = snapCacheAt.get(key);
+            at = t == null ? 0L : t;
+        }
+        if (cached == null || at <= 0L) return false;
+        if (SystemClock.elapsedRealtime() - at > CACHE_MS) {
+            synchronized (snapCache) {
+                snapCache.remove(key);
+                snapCacheAt.remove(key);
+            }
+            return false;
+        }
+        render(cached);
         return true;
     }
 
     private void remember(Snapshot s) {
         if (s == null) return;
-        cacheSnap = s;
-        cacheAt = SystemClock.elapsedRealtime();
-        cacheMode = mode;
-        cacheAnchor = anchorDay > 0 ? anchorDay : startOfDay(System.currentTimeMillis());
+        String key = cacheKey();
+        long now = SystemClock.elapsedRealtime();
+        synchronized (snapCache) {
+            snapCache.remove(key);
+            snapCache.put(key, s);
+            snapCacheAt.put(key, now);
+            while (snapCache.size() > SNAP_CACHE_MAX) {
+                java.util.Iterator<String> it = snapCache.keySet().iterator();
+                if (!it.hasNext()) break;
+                String old = it.next();
+                it.remove();
+                snapCacheAt.remove(old);
+            }
+        }
+    }
+
+    private String cacheKey() {
+        long anchor = anchorDay > 0 ? anchorDay : startOfDay(System.currentTimeMillis());
+        return mode + ":" + anchor;
     }
 
     private void showLoading() {
@@ -1161,27 +1188,30 @@ public final class UsagePanel extends FrameLayout {
 
         LinearLayout page = new LinearLayout(ctx);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(dp(16), dp(14), dp(16), dp(22));
+        page.setPadding(dp(embedded ? 12f : 16f), dp(embedded ? 0f : 14f),
+                dp(embedded ? 12f : 16f), dp(22));
         page.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         page.setContentDescription("正在加载用眼数据");
 
         // 头部：加载时仍能关闭
-        LinearLayout head = new LinearLayout(ctx);
-        head.setOrientation(LinearLayout.HORIZONTAL);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = text("用眼数据", 24, titleColor, true);
-        title.setLetterSpacing(0.02f);
-        title.setLayoutParams(new LinearLayout.LayoutParams(0, WC, 1f));
-        TextView close = text("✕", 17, bodyColor, false);
-        close.setGravity(Gravity.CENTER);
-        close.setPadding(dp(10), dp(4), dp(10), dp(4));
-        close.setBackground(round(chipColor, 14));
-        close.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { if (onClose != null) onClose.run(); }
-        });
-        head.addView(title);
-        head.addView(close);
-        page.addView(head, new LinearLayout.LayoutParams(MP, WC));
+        if (!embedded) {
+            LinearLayout head = new LinearLayout(ctx);
+            head.setOrientation(LinearLayout.HORIZONTAL);
+            head.setGravity(Gravity.CENTER_VERTICAL);
+            TextView title = text("用眼数据", 24, titleColor, true);
+            title.setLetterSpacing(0.02f);
+            title.setLayoutParams(new LinearLayout.LayoutParams(0, WC, 1f));
+            TextView close = text("✕", 17, bodyColor, false);
+            close.setGravity(Gravity.CENTER);
+            close.setPadding(dp(10), dp(4), dp(10), dp(4));
+            close.setBackground(round(chipColor, 14));
+            close.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { if (onClose != null) onClose.run(); }
+            });
+            head.addView(title);
+            head.addView(close);
+            page.addView(head, new LinearLayout.LayoutParams(MP, WC));
+        }
 
         // 图表卡
         LinearLayout chart = new LinearLayout(ctx);
@@ -1190,7 +1220,7 @@ public final class UsagePanel extends FrameLayout {
         chart.setBackground(roundGrad(dark ? 0xFF17243A : 0xFFFFFFFF,
                 dark ? 0xFF0F1929 : 0xFFFDFEFF, 24));
         LinearLayout.LayoutParams chartLp = new LinearLayout.LayoutParams(MP, WC);
-        chartLp.topMargin = dp(14);
+        chartLp.topMargin = dp(embedded ? 8 : 14);
         page.addView(chart, chartLp);
 
         LinearLayout chartHead = new LinearLayout(ctx);
@@ -1430,8 +1460,6 @@ public final class UsagePanel extends FrameLayout {
         int rangeDays;
         UsageEngine.BreakStats br;
         long continuousMs;
-        long cmpMs = -1L;
-        long avgMs;
         Map<String, Drawable> icons;
     }
 

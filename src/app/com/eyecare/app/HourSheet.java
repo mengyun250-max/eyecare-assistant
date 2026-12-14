@@ -6,10 +6,14 @@ import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.text.TextUtils;
+import android.util.DisplayMetrics;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -31,7 +35,8 @@ import java.util.Map;
  *
  * <p>点图表某小时后弹出：标题是「13:00–14:00 · 使用 42 分钟」，
  * 下面按用量列这一小时的全部应用（图标 + 名称 + 分钟 + 百分比），
- * 卡片高度固定为 5 行，超过 5 个应用时在卡片内滑动。该小时没有记录时给一句空态提示。
+ * 竖屏卡片高度最多 5 行、横屏最多 3 行，超过时在卡片内滑动。该小时没有记录时给一句空态提示。
+ * 横屏下卡片收窄居中，不占满屏幕；在卡片顶部标题区向下拖动可以关闭。
  *
  * <p>用 {@link PopupWindow} 实现：全屏透明遮罩 + 贴底圆角卡片，
  * 点遮罩或按返回键都会关闭。调用方负责在后台线程把数据和图标准备好，
@@ -95,6 +100,20 @@ final class HourSheet {
         root.addView(scrim, new FrameLayout.LayoutParams(MP, MP));
 
         // ---- 贴底圆角卡片 ----
+        DisplayMetrics dm = new DisplayMetrics();
+        WindowManager wm = (WindowManager) ctx.getSystemService(Context.WINDOW_SERVICE);
+        boolean gotMetrics = false;
+        if (wm != null) {
+            try {
+                wm.getDefaultDisplay().getRealMetrics(dm);
+                gotMetrics = true;
+            } catch (Throwable ignored) { }
+        }
+        if (!gotMetrics) dm = ctx.getResources().getDisplayMetrics();
+        boolean landscape = dm.widthPixels > dm.heightPixels;
+        int screenW = Math.max(1, dm.widthPixels);
+        int screenH = Math.max(1, dm.heightPixels);
+
         LinearLayout card = new LinearLayout(ctx);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(20), dp(10), dp(20), dp(26));
@@ -102,9 +121,14 @@ final class HourSheet {
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(cardColor);
         float r = dp(24f);
-        bg.setCornerRadii(new float[]{r, r, r, r, 0f, 0f, 0f, 0f});
+        bg.setCornerRadii(landscape
+                ? new float[]{r, r, r, r, r, r, r, r}
+                : new float[]{r, r, r, r, 0f, 0f, 0f, 0f});
         card.setBackground(bg);
 
+        LinearLayout header = new LinearLayout(ctx);
+        header.setOrientation(LinearLayout.VERTICAL);
+        header.setClickable(true);
         View handle = new View(ctx);
         GradientDrawable hb = new GradientDrawable();
         hb.setColor(chipColor);
@@ -113,13 +137,18 @@ final class HourSheet {
         LinearLayout.LayoutParams handleLp = new LinearLayout.LayoutParams(dp(36), dp(4));
         handleLp.gravity = Gravity.CENTER_HORIZONTAL;
         handleLp.topMargin = dp(2);
-        card.addView(handle, handleLp);
+        header.addView(handle, handleLp);
 
         String range = String.format(Locale.US, "%02d:00–%02d:00", h, (h + 1) % 24);
         TextView title = text(total > 0 ? range + " · 使用 " + minutesText(total) : range,
                 15.5f, titleColor, true);
         title.setPadding(0, dp(14), 0, dp(2));
-        card.addView(title);
+        header.addView(title);
+        card.addView(header, new LinearLayout.LayoutParams(MP, WC));
+
+        View.OnTouchListener drag = dragListener(card, scrim);
+        header.setOnTouchListener(drag);
+        card.setOnTouchListener(drag);
 
         List<UsageEngine.AppUse> apps = use == null ? null : use.apps;
         // 引擎已按时长降序，这里再排一遍兜底，保证“前 5 行”一定是最多的
@@ -147,20 +176,34 @@ final class HourSheet {
             empty.setPadding(0, dp(28), 0, dp(20));
             card.addView(empty);
         } else {
-            RowScroll sc = new RowScroll(ctx, 5);
+            RowScroll sc = new RowScroll(ctx, landscape ? 3 : 5);
             sc.addView(list, new FrameLayout.LayoutParams(MP, WC));
             card.addView(sc, new LinearLayout.LayoutParams(MP, WC));
         }
 
-        FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(MP, WC);
-        cardLp.gravity = Gravity.BOTTOM;
+        FrameLayout.LayoutParams cardLp;
+        if (landscape) {
+            int cardW = Math.min(screenW - dp(40f), dp(480f));
+            if (cardW < dp(220f)) cardW = screenW;
+            cardLp = new FrameLayout.LayoutParams(cardW, WC,
+                    Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+            cardLp.bottomMargin = dp(12f);
+        } else {
+            cardLp = new FrameLayout.LayoutParams(MP, WC, Gravity.BOTTOM);
+        }
         root.addView(card, cardLp);
 
         // ---- PopupWindow：focusable 让返回键能直接关闭 ----
-        final PopupWindow p = new PopupWindow(root, MP, MP, true);
+        final PopupWindow p = new PopupWindow(root, screenW, screenH, true);
         p.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         p.setOutsideTouchable(false);
         p.setFocusable(true);
+        p.setClippingEnabled(false);
+        p.setElevation(0f);
+        if (Build.VERSION.SDK_INT >= 29) {
+            p.setIsClippedToScreen(false);
+            p.setIsLaidOutInScreen(true);
+        }
         p.setOnDismissListener(new PopupWindow.OnDismissListener() {
             @Override public void onDismiss() {
                 if (popup != p) return;
@@ -170,7 +213,7 @@ final class HourSheet {
         });
         popup = p;
         try {
-            p.showAtLocation(anchor, Gravity.BOTTOM | Gravity.LEFT, 0, 0);
+            p.showAtLocation(anchor, Gravity.TOP | Gravity.LEFT, 0, 0);
         } catch (Throwable t) {
             popup = null;
             try {
@@ -249,6 +292,49 @@ final class HourSheet {
     }
 
     // ---------- 小工具 ----------
+
+    /** 卡片顶部下拉关闭：拖动超过卡片四分之一高度（至少 56dp）即关闭，否则回弹。 */
+    private View.OnTouchListener dragListener(final View card, final View scrim) {
+        return new View.OnTouchListener() {
+            private float downY;
+            private boolean active;
+
+            @Override public boolean onTouch(View v, MotionEvent e) {
+                int action = e.getActionMasked();
+                if (action == MotionEvent.ACTION_DOWN) {
+                    downY = e.getRawY();
+                    active = true;
+                    card.animate().cancel();
+                    scrim.animate().cancel();
+                    card.setTranslationY(0f);
+                    scrim.setAlpha(1f);
+                    return true;
+                }
+                if (!active) return false;
+                if (action == MotionEvent.ACTION_MOVE) {
+                    float dy = Math.max(0f, e.getRawY() - downY);
+                    card.setTranslationY(dy);
+                    float h = Math.max(1f, card.getHeight());
+                    float alpha = 1f - Math.min(0.55f, dy / h * 0.55f);
+                    scrim.setAlpha(Math.max(0.45f, alpha));
+                    return true;
+                }
+                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    active = false;
+                    float dy = Math.max(0f, e.getRawY() - downY);
+                    int threshold = Math.max(dp(56f), Math.round(card.getHeight() * 0.25f));
+                    if (action == MotionEvent.ACTION_UP && dy >= threshold) {
+                        dismiss();
+                        return true;
+                    }
+                    card.animate().translationY(0f).setDuration(140).start();
+                    scrim.animate().alpha(1f).setDuration(140).start();
+                    return true;
+                }
+                return false;
+            }
+        };
+    }
 
     private TextView text(CharSequence s, float sizeSp, int color, boolean bold) {
         TextView v = new TextView(ctx);

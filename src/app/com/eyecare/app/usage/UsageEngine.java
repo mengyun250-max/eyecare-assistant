@@ -166,6 +166,7 @@ public final class UsageEngine {
     public static final int MAX_DAYS = 28;
 
     private static final Object LOCK = new Object();
+    private static final HashMap<String, String> LABEL_CACHE = new HashMap<>();
 
     private static DayUse sToday;
     private static long sTodayDay;
@@ -1114,12 +1115,21 @@ public final class UsageEngine {
     /** 应用名；取不到就回退包名。 */
     private static String labelOf(PackageManager pm, String pkg) {
         if (pm == null) return pkg;
+        synchronized (LABEL_CACHE) {
+            String cached = LABEL_CACHE.get(pkg);
+            if (cached != null) return cached;
+        }
         try {
             ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);
             CharSequence cs = pm.getApplicationLabel(ai);
             if (cs != null) {
                 String s = cs.toString();
-                if (!s.isEmpty()) return s;
+                if (!s.isEmpty()) {
+                    synchronized (LABEL_CACHE) {
+                        if (LABEL_CACHE.size() < 512) LABEL_CACHE.put(pkg, s);
+                    }
+                    return s;
+                }
             }
         } catch (Throwable t) {
             // 包被卸载或不可见时回退包名。
