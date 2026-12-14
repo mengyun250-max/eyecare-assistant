@@ -576,6 +576,34 @@ public final class MediaGuard {
                 targetPkgs.add(fg);
                 Dbg.i(TAG, "GUARD pause fg=" + name(fg) + " sent=true round=" + r);
                 quiet = waitQuiet(app, PAUSE_BUDGET_MS);
+                // 抖音这类前台短视频：会话接受 transport.pause，但播放器不执行。
+                // 仅在确认没有其他在用音频、且不在通话中时，补一次受控媒体键。
+                if (!quiet) {
+                    String fgNow = foreground(app);
+                    if (fgNow == null || !fg.equals(fgNow)) {
+                        Dbg.i(TAG, "GUARD pause key fallback skip foreground fg=" + name(fg)
+                                + " now=" + name(fgNow) + " round=" + r);
+                    } else if (!inCall(app) && !anyOtherPlaying(group(MediaCtrl.sessions(app)), fg)) {
+                        sendMediaKeyPause();
+                        quiet = waitQuiet(app, KEY_PAUSE_BUDGET_MS);
+                        if (quiet) {
+                            keyPkg = fg;
+                            keyResumeReady = waitPlayControl(fg, 700L);
+                            if (keyResumeReady) {
+                                int[] xy = A11yService.playControlCenter(fg);
+                                if (xy != null) keyTap.put(fg, xy);
+                                Dbg.i(TAG, "GUARD pause key bounds " + name(fg)
+                                        + " at=" + (xy == null ? "?" : (xy[0] + "," + xy[1])) + " round=" + r);
+                            }
+                            Dbg.i(TAG, "GUARD pause key fallback fg=" + name(fg) + " quiet=true ready="
+                                    + keyResumeReady + " round=" + r);
+                        } else {
+                            Dbg.i(TAG, "GUARD pause key fallback fg=" + name(fg) + " quiet=false round=" + r);
+                        }
+                    } else {
+                        Dbg.i(TAG, "GUARD pause key fallback skip gate fg=" + name(fg) + " round=" + r);
+                    }
+                }
             }
         }
 

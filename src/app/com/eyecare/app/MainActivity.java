@@ -98,7 +98,7 @@ public class MainActivity extends Activity {
     private final android.os.Handler uiH = new android.os.Handler(android.os.Looper.getMainLooper());
     private android.widget.PopupWindow tipPop;
     private boolean dark;
-    int BG, CARD, CHIP, SOFT, TITLE, BODY, ACCENT, ACCENT_ON, TRACK, DIVIDER;
+    int BG, CARD, CHIP, SOFT, TITLE, BODY, ACCENT, ACCENT_ON, TRACK, DIVIDER, OK;
     JSONObject updMeta;
     int updCode;
     String updName;
@@ -1031,6 +1031,7 @@ public class MainActivity extends Activity {
         BODY = Color.parseColor(dark ? "#B9B6C3" : "#4A4B54");
         ACCENT = Color.parseColor(dark ? "#AEC6FF" : "#3C5A96");
         ACCENT_ON = Color.parseColor(dark ? "#12203A" : "#FFFFFF");
+        OK = Color.parseColor(dark ? "#A8E6BC" : "#245C36");
         TRACK = Color.parseColor(dark ? "#3A3945" : "#C9C6D4");
         DIVIDER = Color.parseColor(dark ? "#2A2833" : "#DCDAE3");
         return BG;
@@ -9560,17 +9561,24 @@ public class MainActivity extends Activity {
 
         Config configLoad = Config.load(this, null);
         LinearLayout auto = new LinearLayout(this);
-        auto.setOrientation(0);
-        auto.setGravity(16);
-        auto.setPadding(0, dp(8.0f), 0, 0);
-        TextView autoLbl = tv("自动清理", 12.0f, this.BODY, false);
+        auto.setOrientation(LinearLayout.HORIZONTAL);
+        auto.setGravity(Gravity.CENTER_VERTICAL);
+        auto.setPadding(dp(12.0f), dp(8.0f), dp(12.0f), dp(8.0f));
+        GradientDrawable autoBg = bg(this.SOFT, 12.0f);
+        autoBg.setStroke(dp(1.0f), this.DIVIDER);
+        auto.setBackground(autoBg);
+        auto.setMinimumHeight(dp(56.0f));
+        final TextView autoLbl = tv("自动清理", 15.0f, this.BODY, false);
+        autoLbl.setContentDescription("自动清理；向左滑动可清空历史记录");
+        autoLbl.setSingleLine(true);
         autoLbl.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1.0f));
-        auto.addView(autoLbl);
         final TextView plan = tv(histPlanText(configLoad) + " ›", 12.0f, this.ACCENT, false);
-        plan.setPadding(dp(12.0f), dp(6.0f), dp(12.0f), dp(6.0f));
+        plan.setSingleLine(true);
+        plan.setPadding(dp(10.0f), dp(5.0f), dp(10.0f), dp(5.0f));
         plan.setBackground(ripple(this.CHIP, 12.0f));
         plan.setVisibility(configLoad.histAuto ? View.VISIBLE : View.GONE);
         LinearLayout.LayoutParams planLp = new LinearLayout.LayoutParams(-2, -2);
+        planLp.leftMargin = dp(8.0f);
         planLp.rightMargin = dp(8.0f);
         plan.setLayoutParams(planLp);
         plan.setOnClickListener(new View.OnClickListener() {
@@ -9582,20 +9590,64 @@ public class MainActivity extends Activity {
                 });
             }
         });
-        auto.addView(plan);
-        auto.addView(sw("自动清理", configLoad.histAuto, new android.widget.CompoundButton.OnCheckedChangeListener() {
+        LinearLayout autoTop = new LinearLayout(this);
+        autoTop.setOrientation(0);
+        autoTop.setGravity(16);
+        autoTop.addView(autoLbl);
+        autoTop.addView(plan, planLp);
+        autoTop.addView(sw("自动清理", configLoad.histAuto, new android.widget.CompoundButton.OnCheckedChangeListener() {
             @Override public void onCheckedChanged(android.widget.CompoundButton compoundButton, boolean z) {
                 put("histAuto", z);
                 if (z) put("histAtDone", System.currentTimeMillis());
                 plan.setVisibility(z ? View.VISIBLE : View.GONE);
             }
         }));
-        card.addView(auto);
+        auto.addView(autoTop, new LinearLayout.LayoutParams(-1, -2));
 
-        final TextView stats = tv("", 12.0f, this.BODY, false);
-        stats.setAlpha(0.8f);
-        stats.setPadding(0, dp(8.0f), 0, 0);
-        card.addView(stats);
+        final int autoW = Ui.dialogW(this, 0.9f, 460.0f) - dp(32.0f);
+        final int actionW = dp(72.0f);
+        final HorizontalScrollView autoReveal = new HorizontalScrollView(this);
+        autoReveal.setHorizontalScrollBarEnabled(false);
+        autoReveal.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        autoReveal.setFillViewport(true);
+        LinearLayout autoRow = new LinearLayout(this);
+        autoRow.setOrientation(0);
+        autoRow.addView(auto, new LinearLayout.LayoutParams(autoW, -2));
+        final TextView clearAction = tv("清空", 12.0f, this.ACCENT_ON, false);
+        clearAction.setGravity(Gravity.CENTER);
+        clearAction.setContentDescription("清空历史记录");
+        // 动作块是行的右侧部分，不是独立圆角按钮：只保留外侧右圆角，左侧方角藏在行下面。
+        GradientDrawable clearActionBg = new GradientDrawable();
+        clearActionBg.setColor(ERROR);
+        float clearCorner = dp(12.0f);
+        clearActionBg.setCornerRadii(new float[]{
+                0, 0, clearCorner, clearCorner, clearCorner, clearCorner, 0, 0
+        });
+        clearAction.setBackground(clearActionBg);
+        autoRow.addView(clearAction, new LinearLayout.LayoutParams(actionW, -1));
+        autoReveal.addView(autoRow, new HorizontalScrollView.LayoutParams(autoW + actionW, -2));
+        // 左滑后前景与动作块要在接缝处拼成一条直边：前景右侧两角改直角；
+        // 闭合时恢复完整圆角，避免自动清理面板失去右外角。
+        autoReveal.setOnScrollChangeListener(new View.OnScrollChangeListener() {
+            @Override public void onScrollChange(View v, int scrollX, int scrollY,
+                                                 int oldScrollX, int oldScrollY) {
+                float r = dp(12.0f);
+                if (scrollX > 0) {
+                    autoBg.setCornerRadii(new float[]{
+                            r, r, 0, 0, 0, 0, r, r
+                    });
+                    // 接缝是同一行内部的分界，不能再画竖向描边，否则放大看像裂缝。
+                    autoBg.setStroke(0, 0);
+                } else {
+                    autoBg.setCornerRadii(new float[]{
+                            r, r, r, r, r, r, r, r
+                    });
+                    autoBg.setStroke(dp(1.0f), MainActivity.this.DIVIDER);
+                }
+            }
+        });
+        card.addView(autoReveal, new LinearLayout.LayoutParams(-1, -2));
+
         card.addView(divider());
 
         final ScrollView scroll = new ScrollView(this);
@@ -9611,7 +9663,7 @@ public class MainActivity extends Activity {
         final List[] items = {null};
         final Map[] sums = {null};
         final int[] rawCount = {0};
-        final int[] limit = {30};
+        final int[] dayPage = {0};
         final Runnable[] refs = new Runnable[1];
 
         refs[0] = new Runnable() {
@@ -9622,61 +9674,149 @@ public class MainActivity extends Activity {
                 if (list == null) return;
                 if (list.isEmpty()) {
                     body.addView(histEmpty());
+                    scroll.scrollTo(0, 0);
                     clampScrollH(scroll, 140);
                     return;
                 }
-                int show = Math.min(limit[0], list.size());
-                int heads = 0;
-                String lastDay = null;
-                for (int i = 0; i < show; i++) {
-                    HistItem it = (HistItem) list.get(i);
-                    String day = Util.dayLabel(it.r.ts);
-                    if (!day.equals(lastDay)) {
-                        heads++;
-                        body.addView(histDayHead(day, daySummary(sums[0], day)));
-                        lastDay = day;
-                    }
-                    boolean first = i == 0 || !Util.dayLabel(((HistItem) list.get(i - 1)).r.ts).equals(day);
-                    boolean last = i == show - 1 || !Util.dayLabel(((HistItem) list.get(i + 1)).r.ts).equals(day);
-                    body.addView(histRow(it, first, last),
+                int totalDays = histDayCount(list);
+                if (dayPage[0] < 0) dayPage[0] = 0;
+                if (dayPage[0] >= totalDays) dayPage[0] = Math.max(0, totalDays - 1);
+                int[] bounds = histDayBounds(list, dayPage[0]);
+                int startAt = bounds[0];
+                int endAt = bounds[1];
+                String day = Util.dayLabel(((HistItem) list.get(startAt)).r.ts);
+                body.addView(histDayHead(day, daySummary(sums[0], day)));
+                for (int i = startAt; i < endAt; i++) {
+                    body.addView(histRow((HistItem) list.get(i), i == startAt, i == endAt - 1),
                             new LinearLayout.LayoutParams(-1, -2));
                 }
-                if (list.size() > show) {
-                    TextView more = tv("加载更多（剩余 " + (list.size() - show) + "）", 12.0f, ACCENT, false);
-                    more.setGravity(17);
-                    more.setPadding(0, dp(12.0f), 0, dp(4.0f));
-                    more.setBackground(ripple(0, 8.0f));
-                    more.setOnClickListener(new View.OnClickListener() {
+                if (totalDays > 1) {
+                    LinearLayout pager = new LinearLayout(MainActivity.this);
+                    pager.setOrientation(LinearLayout.HORIZONTAL);
+                    pager.setGravity(Gravity.CENTER);
+                    pager.setPadding(0, dp(12.0f), 0, 0);
+                    TextView prev = tv("‹", 20.0f, dayPage[0] > 0 ? ACCENT : BODY, false);
+                    prev.setGravity(Gravity.CENTER);
+                    prev.setContentDescription("更新一天");
+                    prev.setEnabled(dayPage[0] > 0);
+                    prev.setAlpha(dayPage[0] > 0 ? 1.0f : 0.35f);
+                    prev.setBackground(ripple(0, 20.0f));
+                    prev.setOnClickListener(new View.OnClickListener() {
                         @Override public void onClick(View view) {
-                            limit[0] = limit[0] + 30;
-                            refs[0].run();
-                        }
-                    });
-                    footer.addView(more);
-                }
-                TextView clear = tv("清空历史记录", 12.0f, Color.parseColor("#C0504D"), false);
-                clear.setGravity(17);
-                clear.setPadding(0, dp(16.0f), 0, dp(2.0f));
-                clear.setBackground(ripple(0, 8.0f));
-                clear.setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View view) {
-                        confirmClearHistory(rawCount[0], new Runnable() {
-                            @Override public void run() {
-                                History.get(MainActivity.this).clear();
-                                limit[0] = 30;
-                                rawCount[0] = 0;
-                                items[0] = new java.util.ArrayList();
-                                sums[0] = new java.util.HashMap();
-                                stats.setVisibility(View.GONE);
+                            if (dayPage[0] > 0) {
+                                dayPage[0] = dayPage[0] - 1;
                                 refs[0].run();
                             }
-                        });
-                    }
-                });
-                footer.addView(clear);
-                clampScrollH(scroll, show * 47 + heads * 42 + 2);
+                        }
+                    });
+                    pager.addView(prev, new LinearLayout.LayoutParams(dp(44.0f), dp(36.0f)));
+
+                    TextView page = tv("第 " + (dayPage[0] + 1) + " / " + totalDays + " 天",
+                            12.0f, BODY, false);
+                    page.setGravity(Gravity.CENTER);
+                    page.setAlpha(0.72f);
+                    LinearLayout.LayoutParams pageLp = new LinearLayout.LayoutParams(0, dp(36.0f), 1.0f);
+                    pageLp.leftMargin = dp(4.0f);
+                    pageLp.rightMargin = dp(4.0f);
+                    pager.addView(page, pageLp);
+
+                    TextView next = tv("›", 20.0f, dayPage[0] < totalDays - 1 ? ACCENT : BODY, false);
+                    next.setGravity(Gravity.CENTER);
+                    next.setContentDescription("更早一天");
+                    next.setEnabled(dayPage[0] < totalDays - 1);
+                    next.setAlpha(dayPage[0] < totalDays - 1 ? 1.0f : 0.35f);
+                    next.setBackground(ripple(0, 20.0f));
+                    next.setOnClickListener(new View.OnClickListener() {
+                        @Override public void onClick(View view) {
+                            if (dayPage[0] < totalDays - 1) {
+                                dayPage[0] = dayPage[0] + 1;
+                                refs[0].run();
+                            }
+                        }
+                    });
+                    pager.addView(next, new LinearLayout.LayoutParams(dp(44.0f), dp(36.0f)));
+                    footer.addView(pager);
+                }
+                clampScrollH(scroll, (endAt - startAt) * 47 + 42 + 2);
+                scroll.scrollTo(0, 0);
             }
         };
+
+        final Runnable clearHistory = new Runnable() {
+            @Override public void run() {
+                History.get(MainActivity.this).clear();
+                dayPage[0] = 0;
+                rawCount[0] = 0;
+                items[0] = new java.util.ArrayList();
+                sums[0] = new java.util.HashMap();
+                refs[0].run();
+            }
+        };
+        clearAction.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                autoReveal.smoothScrollTo(0, 0);
+                confirmClearHistory(rawCount[0], clearHistory);
+            }
+        });
+
+        final int[] downScrollY = {0};
+        final float[] startX = {0};
+        final float[] startY = {0};
+        // 以按下点为锥顶：横向锥只翻页，纵向只滚动；进入一种后本次手势不再切换。
+        final int[] gestureMode = {0}; // 0=未定，1=左右锥翻页，2=纵向滚动
+        scroll.setOnTouchListener(new View.OnTouchListener() {
+            @Override public boolean onTouch(View view, android.view.MotionEvent motionEvent) {
+                int action = motionEvent.getActionMasked();
+                if (action == android.view.MotionEvent.ACTION_DOWN) {
+                    gestureMode[0] = 0;
+                    startX[0] = motionEvent.getX();
+                    startY[0] = motionEvent.getY();
+                    downScrollY[0] = scroll.getScrollY();
+                    return false;
+                }
+                if (gestureMode[0] == 0 && (action == android.view.MotionEvent.ACTION_MOVE
+                        || action == android.view.MotionEvent.ACTION_UP)) {
+                    float dx = motionEvent.getX() - startX[0];
+                    float dy = motionEvent.getY() - startY[0];
+                    float adx = Math.abs(dx);
+                    float ady = Math.abs(dy);
+                    if (adx > dp(8.0f) || ady > dp(8.0f)) {
+                        if (adx > ady * 2.0f) {
+                            gestureMode[0] = 1;
+                            if (action != android.view.MotionEvent.ACTION_UP) {
+                                // 进入左右翻页锥后，立刻取消 ScrollView 的纵向拖拽并消费后续事件。
+                                scroll.scrollTo(scroll.getScrollX(), downScrollY[0]);
+                                android.view.MotionEvent cancel = android.view.MotionEvent.obtain(motionEvent);
+                                cancel.setAction(android.view.MotionEvent.ACTION_CANCEL);
+                                scroll.onTouchEvent(cancel);
+                                cancel.recycle();
+                                return true;
+                            }
+                        } else if (ady > adx * 1.2f) {
+                            gestureMode[0] = 2;
+                        }
+                    }
+                }
+                // 只有抬起结算这一条翻页路径，不需要防重复翻页的额外状态。
+                if (action == android.view.MotionEvent.ACTION_UP
+                        && gestureMode[0] == 1 && items[0] != null) {
+                    float dx = motionEvent.getX() - startX[0];
+                    float dy = motionEvent.getY() - startY[0];
+                    if (Math.abs(dx) >= dp(56.0f) && Math.abs(dx) > Math.abs(dy) * 2.0f) {
+                        scroll.scrollTo(scroll.getScrollX(), downScrollY[0]);
+                        int total = histDayCount(items[0]);
+                        if (dx < 0.0f && dayPage[0] < total - 1) {
+                            dayPage[0] = dayPage[0] + 1;
+                            refs[0].run();
+                        } else if (dx > 0.0f && dayPage[0] > 0) {
+                            dayPage[0] = dayPage[0] - 1;
+                            refs[0].run();
+                        }
+                    }
+                }
+                return gestureMode[0] == 1;
+            }
+        });
 
         final Runnable loader = new Runnable() {
             @Override public void run() {
@@ -9734,9 +9874,6 @@ public class MainActivity extends Activity {
                                 items[0] = its;
                                 sums[0] = sm;
                                 rawCount[0] = realCount;
-                                stats.setVisibility(realCount == 0 ? View.GONE : View.VISIBLE);
-                                stats.setText("共 " + realCount + " 次"
-                                        + (todaySec > 0 ? "，今天休息 " + Util.durBrief(todaySec) : ""));
                                 long spent = SystemClock.uptimeMillis() - started;
                                 if (spent < 120) {
                                     refs[0].run();
@@ -11680,7 +11817,37 @@ public class MainActivity extends Activity {
             layoutParams.height = iMin;
             scrollView.setLayoutParams(layoutParams);
         }
-        scrollView.scrollTo(0, 0);
+    }
+
+    /** 第 page 天的第一条/最后一条下标；page 从 0 开始，按列表倒序的自然日分组。 */
+    private int[] histDayBounds(List list, int page) {
+        int start = -1;
+        int days = 0;
+        String lastDay = null;
+        for (int i = 0; i < list.size(); i++) {
+            String day = Util.dayLabel(((HistItem) list.get(i)).r.ts);
+            if (!day.equals(lastDay)) {
+                if (days == page) start = i;
+                if (days > page) return new int[]{start, i};
+                days++;
+                lastDay = day;
+            }
+        }
+        return start >= 0 ? new int[]{start, list.size()} : new int[]{0, 0};
+    }
+
+    /** 历史里一共有多少个自然日，用于页码和分页终止。 */
+    private int histDayCount(List list) {
+        int days = 0;
+        String lastDay = null;
+        for (int i = 0; i < list.size(); i++) {
+            String day = Util.dayLabel(((HistItem) list.get(i)).r.ts);
+            if (!day.equals(lastDay)) {
+                days++;
+                lastDay = day;
+            }
+        }
+        return days;
     }
 
     private int histStatusColor(HistRow histRow) {
@@ -11808,19 +11975,20 @@ public class MainActivity extends Activity {
             title = histRow.tailText();
         }
         TextView name = tv(title, 16.0f, this.TITLE, false);
-        name.setSingleLine(true);
-        name.setEllipsize(TextUtils.TruncateAt.END);
         row.addView(name, new LinearLayout.LayoutParams(0, -2, 1.0f));
 
         String tag = histTag(histItem);
-        if (tag != null && tag.equals(title)) {
+        if (tag != null && (tag.equals(title)
+                || ("跳过".equals(tag) && title.startsWith("熄屏跳过")))) {
             tag = null;
         }
         if (tag != null) {
             int tagColor = histStatusColor(histRow);
-            TextView tagView = tv(tag, 11.0f, tagColor, false);
+            boolean done = "完成".equals(tag);
+            int ink = done ? OK : tagColor;
+            TextView tagView = tv(tag, 11.0f, ink, false);
             tagView.setPadding(dp(6.0f), dp(2.0f), dp(6.0f), dp(2.0f));
-            tagView.setBackground(bg((tagColor & 0x00FFFFFF) | 0x1F000000, 6.0f));
+            tagView.setBackground(bg((ink & 0x00FFFFFF) | 0x1F000000, 6.0f));
             LinearLayout.LayoutParams tagLp = new LinearLayout.LayoutParams(-2, -2);
             tagLp.leftMargin = dp(8.0f);
             row.addView(tagView, tagLp);
@@ -11838,7 +12006,8 @@ public class MainActivity extends Activity {
 
         LinearLayout wrap = new LinearLayout(this);
         wrap.setOrientation(1);
-        wrap.addView(row, new LinearLayout.LayoutParams(-1, dp(46.0f)));
+        row.setMinimumHeight(dp(46.0f));
+        wrap.addView(row, new LinearLayout.LayoutParams(-1, -2));
         if (!z2) {
             View line = new View(this);
             line.setBackgroundColor(this.DIVIDER);
@@ -11868,6 +12037,12 @@ public class MainActivity extends Activity {
         }
         if ("skipped".equals(r.status)) {
             return r.tailText() == null ? "跳过" : r.tailText();
+        }
+        if ("notify".equals(r.mode)) {
+            return "通知提醒";
+        }
+        if ("ok".equals(r.status) && r.breakSec > 0 && !r.earlyExit) {
+            return "完成";
         }
         return null;
     }
