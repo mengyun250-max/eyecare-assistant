@@ -5,6 +5,7 @@ import android.app.KeyguardManager;
 import android.app.usage.UsageEvents;
 import android.app.usage.UsageStatsManager;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
@@ -22,6 +23,9 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
 
 /**
  * 本地用眼数据引擎。
@@ -182,6 +186,22 @@ public final class UsageEngine {
     private static int sHourH;
     private static long sHourAt;
 
+    private static final String ARCHIVE_PREFS = "usage_archive";
+    private static final String PREF_ARCHIVE_START = "start_day";
+    private static final String PREF_ARCHIVE_SYNC = "last_sync_at";
+    private static final long ARCHIVE_INTERVAL_MS = 5L * 60L * 1000L;
+    private static final Object ARCHIVE_LOCK = new Object();
+    private static boolean sArchiveRunning;
+    private static long sArchiveTryAt;
+    private static final ExecutorService ARCHIVE_IO = Executors.newSingleThreadExecutor(
+            new ThreadFactory() {
+                @Override public Thread newThread(Runnable r) {
+                    Thread t = new Thread(r, "eyecare-usage-archive");
+                    t.setDaemon(true);
+                    return t;
+                }
+            });
+
     // ------------------------------------------------------------------
     // 对外 API
     // ------------------------------------------------------------------
@@ -207,6 +227,107 @@ public final class UsageEngine {
     }
 
     /**
+     * 触发一次后台归档（节流：5 分钟内最多真正查一次）。只在护眼总开关开启、
+     * 已获得使用情况权限时写入；调用方可以在主线程或服务循环里放心调用。
+     */
+    public static void syncArchiveAsync(Context c) {
+        if (c == null) return;
+        Context app = c.getApplicationContext();
+        final Context ctx = app != null ? app : c;
+        if (!usageArchiveEnabled(ctx)) return;
+        final long now = System.currentTimeMillis();
+        synchronized (ARCHIVE_LOCK) {
+            if (sArchiveRunning) return;
+            if (sArchiveTryAt > 0L && now >= sArchiveTryAt
+                    && now - sArchiveTryAt < ARCHIVE_INTERVAL_MS) {
+                return;
+            }
+            sArchiveRunning = true;
+            sArchiveTryAt = now;
+        }
+        try {
+            ARCHIVE_IO.execute(new Runnable() {
+                @Override public void run() {
+                    try {
+                        syncArchiveNow(ctx);
+                    } catch (Throwable ignored) {
+                    } finally {
+                        synchronized (ARCHIVE_LOCK) {
+                            sArchiveRunning = false;
+                        }
+                    }
+                }
+            });
+        } catch (Throwable t) {
+            synchronized (ARCHIVE_LOCK) {
+                sArchiveRunning = false;
+            }
+        }
+    }
+
+    private static boolean usageArchiveEnabled(Context c) {
+        try {
+            SharedPreferences sp = c.getSharedPreferences("eyecare", Context.MODE_PRIVATE);
+            return sp.getBoolean("enabled", true);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static void syncArchiveNow(Context c) {
+        if (c == null || !usageArchiveEnabled(c) || !available(c)) return;
+        long now = System.currentTimeMillis();
+        long today = startOfDay(now);
+        SharedPreferences sp = c.getSharedPreferences(ARCHIVE_PREFS, Context.MODE_PRIVATE);
+        long lastSync = sp.getLong(PREF_ARCHIVE_SYNC, 0L);
+        if (lastSync > now) lastSync = 0L;
+        if (lastSync > 0L && now - lastSync < ARCHIVE_INTERVAL_MS) return;
+
+        long startDay = sp.getLong(PREF_ARCHIVE_START, 0L);
+        if (startDay <= 0L) {
+            long earliest = -1L;
+            try {
+                earliest = earliestEventDay(c, addDays(today, -(MAX_DAYS - 1)), addDays(today, 1));
+            } catch (Throwable ignored) {
+            }
+            startDay = earliest > 0L ? Math.min(startOfDay(earliest), today) : today;
+            sp.edit().putLong(PREF_ARCHIVE_START, startDay).apply();
+        }
+        if (startDay > today) startDay = today;
+
+        long minDay = addDays(today, -(MAX_DAYS - 1));
+        long fromDay;
+        if (lastSync <= 0L) {
+            // 首次同步：把系统目前还给得到的历史一起带回本地归档。
+            fromDay = Math.max(startDay, minDay);
+        } else if (lastSync >= today) {
+            // 今天已经同步过：只刷新今天。
+            fromDay = Math.max(startDay, today);
+        } else {
+            // 从上次同步所在那天开始补齐；也顺带刷新昨天，避免跨天时漏掉尾部。
+            long lastDay = startOfDay(lastSync);
+            fromDay = Math.max(startDay, Math.min(lastDay, addDays(today, -1)));
+        }
+        if (fromDay < minDay) fromDay = minDay;
+        if (fromDay > today) fromDay = today;
+
+        int n = 1;
+        long d = fromDay;
+        while (d < today && n < MAX_DAYS) {
+            d = addDays(d, 1);
+            n++;
+        }
+        Result r;
+        try {
+            r = compute(c, n, today, now);
+        } catch (Throwable t) {
+            return;
+        }
+        UsageArchive.saveDays(c, r.days);
+        sp.edit().putLong(PREF_ARCHIVE_SYNC, now).apply();
+    }
+
+    /**
      * 今天的用眼汇总。无权限、无数据或查询失败时返回全 0 的空对象，永不返回 null。
      */
     public static DayUse dayAt(Context c, long dayStart) {
@@ -214,7 +335,7 @@ public final class UsageEngine {
         long end = dayStart >= today ? System.currentTimeMillis() : addDays(dayStart, 1);
         if (end <= dayStart) return emptyDay(dayStart);
         Result r = compute(c, 1, dayStart, end);
-        return r.days.get(0);
+        return withArchive(c, r.days.get(0));
     }
 
     /**
@@ -257,6 +378,43 @@ public final class UsageEngine {
     }
 
     /**
+     * [from, to) 内有数据的最早一天（取系统事件与本地归档中更早的一个）；
+     * 都没有时返回 -1。用于范围视图裁剪到真正有数据的第一天。
+     */
+    public static long earliestDataDay(Context c, long from, long to) {
+        long first = -1L;
+        try {
+            first = earliestEventDay(c, from, to);
+        } catch (Throwable ignored) {
+        }
+        long archived = -1L;
+        try {
+            archived = UsageArchive.earliestDay(c, from, to);
+        } catch (Throwable ignored) {
+        }
+        if (archived > 0L && (first <= 0L || archived < first)) return archived;
+        return first;
+    }
+
+    /** [fromDayStart, toDayStart) 每天是否有本地归档数据，按本地零点对齐。 */
+    public static boolean[] archivedDays(Context c, long fromDayStart, long toDayStart) {
+        try {
+            return UsageArchive.daysInRange(c, fromDayStart, toDayStart);
+        } catch (Throwable t) {
+            return new boolean[0];
+        }
+    }
+
+    /** 有本地归档数据的年份（升序）。 */
+    public static int[] archivedYears(Context c) {
+        try {
+            return UsageArchive.dataYears(c);
+        } catch (Throwable t) {
+            return new int[0];
+        }
+    }
+
+    /**
      * 今天的用眼汇总。无权限、无数据或查询失败时返回全 0 的空对象，永不返回 null。
      */
     public static DayUse today(Context c) {
@@ -295,7 +453,11 @@ public final class UsageEngine {
             }
         }
         Result r = compute(c, n, startOfDay(now), now);
-        List<DayUse> out = Collections.unmodifiableList(new ArrayList<DayUse>(r.days));
+        List<DayUse> merged = new ArrayList<DayUse>(r.days.size());
+        for (int i = 0; i < r.days.size(); i++) {
+            merged.add(withArchive(c, r.days.get(i)));
+        }
+        List<DayUse> out = Collections.unmodifiableList(merged);
         synchronized (LOCK) {
             sDays = out;
             sDaysN = n;
@@ -324,7 +486,11 @@ public final class UsageEngine {
         long end = Math.min(addDays(endDayStart, 1), now);
         if (end <= endDayStart) return Collections.emptyList();
         Result r = compute(c, n, endDayStart, end);
-        return Collections.unmodifiableList(new ArrayList<DayUse>(r.days));
+        List<DayUse> merged = new ArrayList<DayUse>(r.days.size());
+        for (int i = 0; i < r.days.size(); i++) {
+            merged.add(withArchive(c, r.days.get(i)));
+        }
+        return Collections.unmodifiableList(merged);
     }
 
     /**
@@ -854,7 +1020,9 @@ public final class UsageEngine {
             db = SQLiteDatabase.openDatabase(f.getPath(), null, SQLiteDatabase.OPEN_READONLY);
             if (db == null) return new BreakStats(0, 0, 0, 0, 0L, 0);
             cur = db.rawQuery(
-                    "SELECT status, earlyExit, breakSec FROM hist WHERE ts >= ? AND ts < ?",
+                    "SELECT status, earlyExit, breakSec FROM hist"
+                            + " WHERE ts >= ? AND ts < ?"
+                            + " AND (status IS NULL OR status <> 'quiet')",
                     new String[]{String.valueOf(from), String.valueOf(to)});
             if (cur != null) {
                 while (cur.moveToNext()) {
@@ -999,5 +1167,29 @@ public final class UsageEngine {
     private static DayUse emptyDay(long dayStart) {
         return new DayUse(dayStart, 0L, 0L, 0L, 0L, 0L, 0L,
                 Collections.<AppUse>emptyList(), new long[24]);
+    }
+
+    /** 系统事件没有数据时回退到本地归档；有实时数据时始终以实时数据为准。 */
+    private static DayUse withArchive(Context c, DayUse live) {
+        if (live == null) return null;
+        if (hasUsage(live)) return live;
+        try {
+            DayUse archived = UsageArchive.loadDay(c, live.dayStart);
+            if (archived != null) return archived;
+        } catch (Throwable ignored) {
+        }
+        return live;
+    }
+
+    private static boolean hasUsage(DayUse d) {
+        if (d == null) return false;
+        if (d.screenOnMs > 0L || d.totalForegroundMs > 0L || d.unlockCount > 0L) return true;
+        if (d.apps != null && !d.apps.isEmpty()) return true;
+        if (d.hourlyMs != null) {
+            for (int i = 0; i < d.hourlyMs.length; i++) {
+                if (d.hourlyMs[i] > 0L) return true;
+            }
+        }
+        return false;
     }
 }

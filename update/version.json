@@ -1,13 +1,13 @@
 {
-  "code": 783,
-  "name": "2.13.361",
-  "size": 349526,
-  "sha256": "22cfb21b5049e9b31e8de3ccb7d4776715f020ab2617647d47a3f37ed85f78e8",
-  "notes": "· 历史记录改为按自然日分页：支持左右滑动或按钮切换，每天独立展示当天统计与记录\n· “自动清理”卡片支持左滑露出“清空”，历史清空入口集中到该操作；移除底部清空按钮与顶部汇总行\n· 历史记录标题支持多行显示，补充“通知提醒”“完成”状态标签并优化标签配色\n· 抖音等前台短视频媒体会话暂停不生效时，在无其他音频播放且未通话时补发受控媒体键暂停，并保留恢复能力",
+  "code": 784,
+  "name": "2.13.362",
+  "size": 361812,
+  "sha256": "bd078298d39fa3711d9e800bcd5130f7f4d784ecfbcd8163c1b3faddc3248a60",
+  "notes": "· 用眼数据页改版：日期切换移入趋势卡，移除筛选与较昨日对比；总使用量与休息概览布局精简\n· 修复非今日日期误显示“昨日休息”和免打扰时段抬高休息时长的问题；无数据时展示说明并可点击返回最近有数据的日期\n· 新增应用使用趋势本地归档：每天自动保存并首次回填近 28 天系统历史\n· 新增日期选择器：显示时间菜单可进入月历，支持年/月快速切换，仅在有数据的月份显示方向箭头，未来与无数据日期灰显不可选\n· 历史记录日期/次数/休息时长摘要行固定显示，调整字号、右对齐与上下留白",
   "apk": [
-    "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_783.apk",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_783.apk",
-    "https://cdn.jsdelivr.net/gh/mengyun250-max/eyecare-assistant@main/update/eye_care_usage_783.apk"
+    "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_784.apk",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_784.apk",
+    "https://cdn.jsdelivr.net/gh/mengyun250-max/eyecare-assistant@main/update/eye_care_usage_784.apk"
   ],
-  "url": "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_783.apk"
+  "url": "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_784.apk"
 }

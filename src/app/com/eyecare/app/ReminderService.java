@@ -44,6 +44,9 @@ public class ReminderService extends android.app.Service {
             long jCurrentTimeMillis = java.lang.System.currentTimeMillis();
             com.eyecare.app.History.maybeClean(com.eyecare.app.ReminderService.this);
             com.eyecare.app.History.trackQuiet(com.eyecare.app.ReminderService.this, configLoad, jCurrentTimeMillis);
+            try {
+                com.eyecare.app.usage.UsageEngine.syncArchiveAsync(com.eyecare.app.ReminderService.this);
+            } catch (java.lang.Throwable ignored) { }
             com.eyecare.app.ReminderService.this.keepA11yAlive(jCurrentTimeMillis);
             long j = configLoad.nextAt;
             if (j <= 0) {

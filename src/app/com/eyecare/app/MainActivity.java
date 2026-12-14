@@ -546,7 +546,10 @@ public class MainActivity extends Activity {
         firstResume = false;
         History.maybeClean(this);   // 服务没跑时也能在打开应用时补清一次
         Config cfg = Config.load(this, null);
-        if (cfg.enabled) ReminderService.start(this);
+        if (cfg.enabled) {
+            ReminderService.start(this);
+            try { com.eyecare.app.usage.UsageEngine.syncArchiveAsync(this); } catch (Throwable ignored) { }
+        }
         // 回到页面时刷新一次媒体暂停能力（10s 缓存内直接复用；不后台定时轮询）
         if (!"notify".equals(cfg.mode)) refreshMediaCapability(false);
         // 判定改成读无障碍节点文案（视频的"暂停视频/播放视频"），
@@ -8509,6 +8512,7 @@ public class MainActivity extends Activity {
                     ReminderService.start(MainActivity.this);
                     Scheduler.schedule(MainActivity.this, System.currentTimeMillis()
                             + Math.max(10, Config.load(MainActivity.this, null).interval) * 1000L);
+                    try { com.eyecare.app.usage.UsageEngine.syncArchiveAsync(MainActivity.this); } catch (Throwable ignored) { }
                 } else {
                     ReminderService.stop(MainActivity.this);
                     Scheduler.cancel(MainActivity.this);
@@ -9648,7 +9652,15 @@ public class MainActivity extends Activity {
         });
         card.addView(autoReveal, new LinearLayout.LayoutParams(-1, -2));
 
-        card.addView(divider());
+        View histDivider = divider();
+        LinearLayout.LayoutParams histDividerLp =
+                (LinearLayout.LayoutParams) histDivider.getLayoutParams();
+        histDividerLp.bottomMargin = dp(2.0f);
+        card.addView(histDivider);
+
+        final LinearLayout dayHeadHost = new LinearLayout(this);
+        dayHeadHost.setOrientation(LinearLayout.VERTICAL);
+        card.addView(dayHeadHost, new LinearLayout.LayoutParams(-1, -2));
 
         final ScrollView scroll = new ScrollView(this);
         scroll.setVerticalScrollBarEnabled(false);
@@ -9670,6 +9682,7 @@ public class MainActivity extends Activity {
             @Override public void run() {
                 body.removeAllViews();
                 footer.removeAllViews();
+                dayHeadHost.removeAllViews();
                 List list = items[0];
                 if (list == null) return;
                 if (list.isEmpty()) {
@@ -9685,7 +9698,8 @@ public class MainActivity extends Activity {
                 int startAt = bounds[0];
                 int endAt = bounds[1];
                 String day = Util.dayLabel(((HistItem) list.get(startAt)).r.ts);
-                body.addView(histDayHead(day, daySummary(sums[0], day)));
+                dayHeadHost.addView(histDayHead(day, daySummary(sums[0], day)),
+                        new LinearLayout.LayoutParams(-1, -2));
                 for (int i = startAt; i < endAt; i++) {
                     body.addView(histRow((HistItem) list.get(i), i == startAt, i == endAt - 1),
                             new LinearLayout.LayoutParams(-1, -2));
@@ -9737,7 +9751,7 @@ public class MainActivity extends Activity {
                     pager.addView(next, new LinearLayout.LayoutParams(dp(44.0f), dp(36.0f)));
                     footer.addView(pager);
                 }
-                clampScrollH(scroll, (endAt - startAt) * 47 + 42 + 2);
+                clampScrollH(scroll, (endAt - startAt) * 47 + 2);
                 scroll.scrollTo(0, 0);
             }
         };
@@ -11811,7 +11825,8 @@ public class MainActivity extends Activity {
         if (scrollView == null) {
             return;
         }
-        int iMin = Math.min(dp(i), Math.round(Ui.hPx(this) * 0.76f) - dp(76.0f));
+        // 历史页的日期/摘要行固定在滚动区外，预留其高度，避免弹窗总高度膨胀。
+        int iMin = Math.min(dp(i), Math.round(Ui.hPx(this) * 0.76f) - dp(116.0f));
         ViewGroup.LayoutParams layoutParams = scrollView.getLayoutParams();
         if (layoutParams != null && layoutParams.height != iMin) {
             layoutParams.height = iMin;
@@ -11934,20 +11949,25 @@ public class MainActivity extends Activity {
 
     /* JADX INFO: Access modifiers changed from: private */
     private View histDayHead(String str, String str2) {
-        LinearLayout linearLayout = new LinearLayout(this);
-        linearLayout.setOrientation(0);
-        linearLayout.setGravity(16);
-        linearLayout.setPadding(dp(2.0f), dp(16.0f), dp(2.0f), dp(6.0f));
-        TextView textViewTv = tv(str, 12.5f, this.BODY, false);
-        textViewTv.setAlpha(0.8f);
-        textViewTv.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1.0f));
-        linearLayout.addView(textViewTv);
+        FrameLayout dayHead = new FrameLayout(this);
+        dayHead.setPadding(0, dp(2.0f), 0, dp(6.0f));
+        TextView dayView = tv(str, 13.5f, this.BODY, false);
+        dayView.setAlpha(0.8f);
+        dayHead.addView(dayView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.START | Gravity.CENTER_VERTICAL));
         if (str2 != null && str2.length() > 0) {
-            TextView textViewTv2 = tv(str2, 12.5f, this.BODY, false);
-            textViewTv2.setAlpha(0.55f);
-            linearLayout.addView(textViewTv2);
+            TextView sumView = tv(str2.trim(), 13.5f, this.BODY, false);
+            sumView.setAlpha(0.55f);
+            sumView.setGravity(Gravity.END);
+            sumView.setSingleLine(true);
+            dayHead.addView(sumView, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.END | Gravity.CENTER_VERTICAL));
         }
-        return linearLayout;
+        return dayHead;
     }
 
     /* JADX INFO: Access modifiers changed from: private */

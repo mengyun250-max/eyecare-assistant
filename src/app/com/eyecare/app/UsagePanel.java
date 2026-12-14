@@ -74,13 +74,16 @@ public final class UsagePanel extends FrameLayout {
     private final TextView datePrev;
     private final TextView dateNext;
     private final TextView totalTv;
-    private final TextView contTv;
-    private final TextView contSubTv;
     private final TextView breakRateTv;
-    private final TextView breakSubTv;
-    private final TextView cmpLabelTv;
-    private final TextView cmpValueTv;
-    private final TextView chartHintTv;
+    private final TextView breakDurTv;
+    private final TextView breakDurLabelTv;
+    private final LinearLayout breakValues;
+    private final LinearLayout breakBreakdown;
+    private final TextView breakEmptyTv;
+    private final TextView breakDoneTv;
+    private final TextView breakEarlyTv;
+    private final TextView breakSkipTv;
+    private final RestBar breakBar;
     private final HourChart hourChart;
     private final ChartIcon barBtn;
     private final ChartIcon lineBtn;
@@ -95,6 +98,8 @@ public final class UsagePanel extends FrameLayout {
     private int mode = MODE_TODAY;
     private volatile int availDays = -1;
     private long anchorDay = -1L;
+    private int lastDataMode = -1;
+    private long lastDataAnchor = -1L;
     private Runnable onClose;
     private UsageEngine.DayUse lastDay;
     private List<UsageEngine.DayUse> lastRange;
@@ -175,53 +180,10 @@ public final class UsagePanel extends FrameLayout {
         head.addView(close);
         col.addView(head, new LinearLayout.LayoutParams(MP, WC));
 
-        // ---- 日期 + 筛选 ----
-        LinearLayout dateRow = new LinearLayout(ctx);
-        dateRow.setOrientation(LinearLayout.HORIZONTAL);
-        dateRow.setGravity(Gravity.CENTER_VERTICAL);
-        dateRow.setPadding(0, dp(12), 0, 0);
-
-        datePrev = arrow("‹");
-        dateNext = arrow("›");
-        dateTv = text("今天", 12, titleColor, false);
-        dateTv.setGravity(Gravity.CENTER);
-        dateTv.setPadding(dp(10), dp(7), dp(10), dp(7));
-        dateTv.setBackground(round(chipColor, 16));
-        dateTv.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { showDateMenu(); }
-        });
-        datePrev.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { shiftDay(-1); }
-        });
-        dateNext.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { shiftDay(1); }
-        });
-        dateRow.addView(datePrev, new LinearLayout.LayoutParams(dp(26), dp(30)));
-        LinearLayout.LayoutParams dateLp = new LinearLayout.LayoutParams(WC, WC);
-        dateLp.leftMargin = dp(2);
-        dateLp.rightMargin = dp(2);
-        dateRow.addView(dateTv, dateLp);
-        dateRow.addView(dateNext, new LinearLayout.LayoutParams(dp(26), dp(30)));
-
-        View gap = new View(ctx);
-        dateRow.addView(gap, new LinearLayout.LayoutParams(0, 1, 1f));
-
-        TextView allChip = text("所有应用", 11.5f, titleColor, false);
-        allChip.setPadding(dp(10), dp(7), dp(10), dp(7));
-        allChip.setBackground(round(chipColor, 16));
-        TextView sortChip = text("按时长", 11.5f, bodyColor, false);
-        sortChip.setPadding(dp(10), dp(7), dp(10), dp(7));
-        sortChip.setBackground(round(chipColor, 16));
-        LinearLayout.LayoutParams chipLp = new LinearLayout.LayoutParams(WC, WC);
-        chipLp.leftMargin = dp(6);
-        dateRow.addView(allChip, chipLp);
-        dateRow.addView(sortChip, new LinearLayout.LayoutParams(WC, WC));
-        col.addView(dateRow);
-
         // ---- 24 小时图表卡片 ----
         LinearLayout chartCard = new LinearLayout(ctx);
         chartCard.setOrientation(LinearLayout.VERTICAL);
-        chartCard.setPadding(dp(16), dp(14), dp(16), dp(14));
+        chartCard.setPadding(dp(16), dp(16), dp(16), dp(14));
         chartCard.setBackground(roundGrad(dark ? 0xFF17243A : 0xFFFFFFFF,
                 dark ? 0xFF0F1929 : 0xFFFDFEFF, 24));
         LinearLayout.LayoutParams chartCardLp = new LinearLayout.LayoutParams(MP, WC);
@@ -231,9 +193,36 @@ public final class UsagePanel extends FrameLayout {
         LinearLayout chartHead = new LinearLayout(ctx);
         chartHead.setOrientation(LinearLayout.HORIZONTAL);
         chartHead.setGravity(Gravity.CENTER_VERTICAL);
-        TextView chartLabel = text("应用使用趋势", 11.5f, faintColor, false);
-        chartLabel.setLayoutParams(new LinearLayout.LayoutParams(0, WC, 1f));
+        TextView chartLabel = text("应用使用趋势", 12.5f, faintColor, false);
         chartHead.addView(chartLabel);
+
+        LinearLayout dateNav = new LinearLayout(ctx);
+        dateNav.setOrientation(LinearLayout.HORIZONTAL);
+        dateNav.setGravity(Gravity.CENTER_VERTICAL);
+        dateNav.setBackground(round(chipColor, 15));
+
+        datePrev = arrow("‹");
+        dateNext = arrow("›");
+        dateTv = text("今天", 12.5f, titleColor, false);
+        dateTv.setGravity(Gravity.CENTER);
+        dateTv.setSingleLine(true);
+        dateTv.setMinWidth(dp(54));
+        dateTv.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { showDateMenu(); }
+        });
+        datePrev.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { shiftDay(-1); }
+        });
+        dateNext.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { shiftDay(1); }
+        });
+        dateNav.addView(datePrev, new LinearLayout.LayoutParams(dp(32), dp(30)));
+        dateNav.addView(dateTv, new LinearLayout.LayoutParams(WC, dp(30)));
+        dateNav.addView(dateNext, new LinearLayout.LayoutParams(dp(32), dp(30)));
+        LinearLayout.LayoutParams dateNavLp = new LinearLayout.LayoutParams(WC, dp(30));
+        dateNavLp.leftMargin = dp(10);
+        chartHead.addView(dateNav, dateNavLp);
+        chartHead.addView(new View(ctx), new LinearLayout.LayoutParams(0, 1, 1f));
         barBtn = new ChartIcon(false);
         lineBtn = new ChartIcon(true);
         chartHead.addView(barBtn, new LinearLayout.LayoutParams(dp(34), dp(26)));
@@ -249,8 +238,8 @@ public final class UsagePanel extends FrameLayout {
         chartCard.addView(chartHead, new LinearLayout.LayoutParams(MP, WC));
 
         hourChart = new HourChart(ctx, accentColor, accentDim, trackColor, titleColor, faintColor, cardColor);
-        LinearLayout.LayoutParams hourLp = new LinearLayout.LayoutParams(MP, dp(210));
-        hourLp.topMargin = dp(4);
+        LinearLayout.LayoutParams hourLp = new LinearLayout.LayoutParams(MP, dp(242));
+        hourLp.topMargin = dp(6);
         chartCard.addView(hourChart, hourLp);
         hourChart.setOnHourLongPress(new HourChart.OnHourLongPress() {
             @Override public void onHour(int hour) { requestHourDetail(hour); }
@@ -261,77 +250,79 @@ public final class UsagePanel extends FrameLayout {
 
         LinearLayout footer = new LinearLayout(ctx);
         footer.setOrientation(LinearLayout.HORIZONTAL);
-        footer.setGravity(Gravity.BOTTOM);
-        footer.setPadding(0, dp(8), 0, 0);
-
-        LinearLayout cmpCol = new LinearLayout(ctx);
-        cmpCol.setOrientation(LinearLayout.VERTICAL);
-        cmpCol.setGravity(Gravity.START | Gravity.BOTTOM);
-        cmpLabelTv = text("", 10.5f, faintColor, false);
-        cmpCol.addView(cmpLabelTv, new LinearLayout.LayoutParams(MP, WC));
-        cmpValueTv = text("", 14, bodyColor, false);
-        cmpValueTv.setPadding(0, dp(2), 0, 0);
-        cmpCol.addView(cmpValueTv, new LinearLayout.LayoutParams(MP, WC));
-        chartHintTv = text("", 9, faintColor, false);
-        chartHintTv.setPadding(0, dp(3), 0, 0);
-        cmpCol.addView(chartHintTv, new LinearLayout.LayoutParams(MP, WC));
-        footer.addView(cmpCol, new LinearLayout.LayoutParams(0, WC, 1f));
-
-        LinearLayout totalCol = new LinearLayout(ctx);
-        totalCol.setOrientation(LinearLayout.VERTICAL);
-        totalCol.setGravity(Gravity.END);
-        TextView totalLabel = text("总使用量", 10.5f, faintColor, false);
-        totalLabel.setGravity(Gravity.END);
-        totalCol.addView(totalLabel, new LinearLayout.LayoutParams(MP, WC));
+        footer.setGravity(Gravity.CENTER_VERTICAL);
+        footer.setPadding(0, dp(12), 0, 0);
+        TextView totalLabel = text("总使用量", 20, bodyColor, false);
+        totalLabel.setLayoutParams(new LinearLayout.LayoutParams(0, WC, 1f));
+        footer.addView(totalLabel);
         totalTv = text("—", 20, titleColor, true);
         totalTv.setGravity(Gravity.END);
-        totalTv.setPadding(0, dp(2), 0, 0);
-        totalCol.addView(totalTv, new LinearLayout.LayoutParams(MP, WC));
-        footer.addView(totalCol, new LinearLayout.LayoutParams(WC, WC));
+        footer.addView(totalTv, new LinearLayout.LayoutParams(WC, WC));
 
         chartCard.addView(footer, new LinearLayout.LayoutParams(MP, WC));
 
-        // ---- 概览：连续用眼 / 休息达标（合并为一张卡，所有日期模式常显） ----
+        // ---- 概览：休息达标（所有日期模式常显） ----
         LinearLayout overview = new LinearLayout(ctx);
-        overview.setOrientation(LinearLayout.HORIZONTAL);
-        overview.setGravity(Gravity.CENTER_VERTICAL);
+        overview.setOrientation(LinearLayout.VERTICAL);
         overview.setPadding(dp(18), dp(16), dp(18), dp(16));
         overview.setBackground(round(cardColor, 22));
         LinearLayout.LayoutParams overviewLp = new LinearLayout.LayoutParams(MP, WC);
-        overviewLp.topMargin = dp(12);
+        overviewLp.topMargin = dp(14);
         col.addView(overview, overviewLp);
 
-        LinearLayout contCol = new LinearLayout(ctx);
-        contCol.setOrientation(LinearLayout.VERTICAL);
-        contCol.addView(text("连续用眼", 11.5f, faintColor, false));
-        contTv = text("—", 24, titleColor, true);
-        contTv.setPadding(0, dp(3), 0, 0);
-        contCol.addView(contTv);
-        contSubTv = text("", 10f, faintColor, false);
-        contSubTv.setPadding(0, dp(2), 0, 0);
-        contCol.addView(contSubTv);
-        overview.addView(contCol, new LinearLayout.LayoutParams(0, WC, 0.92f));
+        LinearLayout breakLabels = new LinearLayout(ctx);
+        breakLabels.setOrientation(LinearLayout.HORIZONTAL);
+        breakLabels.setGravity(Gravity.CENTER_VERTICAL);
+        TextView breakTitle = text("休息达标", 12.5f, bodyColor, false);
+        breakTitle.setLayoutParams(new LinearLayout.LayoutParams(0, WC, 1f));
+        breakDurLabelTv = text("今日休息", 12.5f, bodyColor, false);
+        breakDurLabelTv.setGravity(Gravity.END);
+        breakLabels.addView(breakTitle);
+        breakLabels.addView(breakDurLabelTv);
+        overview.addView(breakLabels, new LinearLayout.LayoutParams(MP, WC));
 
-        View midLine = new View(ctx);
-        overview.addView(midLine, new LinearLayout.LayoutParams(dp(22), 1));
+        breakEmptyTv = text("", 12.5f, bodyColor, false);
+        breakEmptyTv.setVisibility(GONE);
+        LinearLayout.LayoutParams breakEmptyLp = new LinearLayout.LayoutParams(MP, WC);
+        breakEmptyLp.topMargin = dp(6);
+        overview.addView(breakEmptyTv, breakEmptyLp);
 
-        LinearLayout restCol = new LinearLayout(ctx);
-        restCol.setOrientation(LinearLayout.VERTICAL);
-        restCol.addView(text("休息达标", 11.5f, faintColor, false));
-        breakRateTv = text("—", 24, accentColor, true);
-        breakRateTv.setPadding(0, dp(3), 0, 0);
-        restCol.addView(breakRateTv);
-        breakSubTv = text("", 10f, faintColor, false);
-        breakSubTv.setPadding(0, dp(2), 0, 0);
-        restCol.addView(breakSubTv);
-        overview.addView(restCol, new LinearLayout.LayoutParams(0, WC, 1.08f));
+        breakValues = new LinearLayout(ctx);
+        breakValues.setOrientation(LinearLayout.HORIZONTAL);
+        breakValues.setGravity(Gravity.CENTER_VERTICAL);
+        breakRateTv = text("—", 20, accentColor, true);
+        breakRateTv.setLayoutParams(new LinearLayout.LayoutParams(0, WC, 1f));
+        breakDurTv = text("—", 20, titleColor, true);
+        breakDurTv.setGravity(Gravity.END);
+        breakValues.addView(breakRateTv);
+        breakValues.addView(breakDurTv);
+        overview.addView(breakValues, new LinearLayout.LayoutParams(MP, WC));
 
+        breakBar = new RestBar(ctx, trackColor, accentDim);
+        LinearLayout.LayoutParams breakBarLp = new LinearLayout.LayoutParams(MP, dp(4));
+        breakBarLp.topMargin = dp(4);
+        overview.addView(breakBar, breakBarLp);
+
+        breakBreakdown = new LinearLayout(ctx);
+        breakBreakdown.setOrientation(LinearLayout.HORIZONTAL);
+        breakBreakdown.setGravity(Gravity.CENTER_VERTICAL);
+        breakDoneTv = text("", 12, faintColor, false);
+        breakEarlyTv = text("", 12, faintColor, false);
+        breakEarlyTv.setGravity(Gravity.CENTER);
+        breakSkipTv = text("", 12, faintColor, false);
+        breakSkipTv.setGravity(Gravity.END);
+        breakBreakdown.addView(breakDoneTv);
+        breakBreakdown.addView(breakEarlyTv, new LinearLayout.LayoutParams(0, WC, 1f));
+        breakBreakdown.addView(breakSkipTv);
+        LinearLayout.LayoutParams breakBdLp = new LinearLayout.LayoutParams(MP, WC);
+        breakBdLp.topMargin = dp(6);
+        overview.addView(breakBreakdown, breakBdLp);
 
         // ---- 应用排行（无外卡片，直接铺在底色上，更接近系统用量页） ----
         LinearLayout appHead = new LinearLayout(ctx);
         appHead.setOrientation(LinearLayout.HORIZONTAL);
         appHead.setGravity(Gravity.CENTER_VERTICAL);
-        appHead.setPadding(0, dp(20), 0, dp(2));
+        appHead.setPadding(0, dp(28), 0, dp(2));
         TextView appTitle = text("使用最多的应用", 17, titleColor, true);
         appTitle.setLayoutParams(new LinearLayout.LayoutParams(0, WC, 1f));
         appRightTv = text("", 11.5f, faintColor, false);
@@ -363,10 +354,17 @@ public final class UsagePanel extends FrameLayout {
         emptyBox.addView(emptySub, subLp);
         emptyBox.setVisibility(GONE);
         addView(emptyBox, new FrameLayout.LayoutParams(MP, MP, Gravity.CENTER));
+        emptyBox.setClickable(true);
+        emptyBox.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                leaveEmpty();
+            }
+        });
     }
 
     public void refresh() {
         dismissHourSheet();
+        try { UsageEngine.syncArchiveAsync(ctx); } catch (Throwable ignored) { }
         final int myGen = ++gen;
         if (!everRendered && !renderCacheIfFresh()) scheduleSkeleton();
         final ExecutorService ex = executor();
@@ -411,7 +409,7 @@ public final class UsagePanel extends FrameLayout {
             int n = 0;
             try {
                 long from = addDays(today, -(UsageEngine.MAX_DAYS - 1));
-                long first = UsageEngine.earliestEventDay(ctx, from, addDays(today, 1));
+                long first = UsageEngine.earliestDataDay(ctx, from, addDays(today, 1));
                 if (first > 0L && first <= today) {
                     n = (int) ((today - first) / 86400000L) + 1;
                 }
@@ -429,7 +427,7 @@ public final class UsagePanel extends FrameLayout {
                 int n = requested;
                 long end = anchorDay > 0 ? anchorDay : today;
                 long wantStart = addDays(end, -(n - 1));
-                long first = UsageEngine.earliestEventDay(ctx, wantStart, addDays(end, 1));
+                long first = UsageEngine.earliestDataDay(ctx, wantStart, addDays(end, 1));
                 if (first > wantStart && first <= end) {
                     n = (int) ((end - first) / 86400000L) + 1;
                     if (n < 1) n = 1;
@@ -703,39 +701,6 @@ public final class UsagePanel extends FrameLayout {
         }
         totalTv.setText(durShort(day.screenOnMs));
 
-        if (s.isRange) {
-            int actual = s.rangeDays > 0 ? s.rangeDays : (s.range == null ? 0 : s.range.size());
-            if (s.requestedDays > 0 && actual > 0 && actual < s.requestedDays) {
-                cmpLabelTv.setText("日均 · 明细 " + actual + " 天");
-            } else {
-                cmpLabelTv.setText("日均");
-            }
-            cmpValueTv.setText(durShort(s.avgMs));
-        } else if (s.cmpMs < 0L) {
-            cmpLabelTv.setText("");
-            cmpValueTv.setText("");
-        } else {
-            cmpLabelTv.setText(mode == MODE_TODAY ? "较昨日同时段" : "较前一日");
-            long delta = day.screenOnMs - s.cmpMs;
-            if (Math.abs(delta) < 60000L) {
-                cmpValueTv.setText("持平");
-            } else {
-                cmpValueTv.setText((delta > 0 ? "多 " : "少 ") + durShort(Math.abs(delta)));
-            }
-        }
-        chartHintTv.setText(s.isRange
-                ? "点按看时长 · 长按进入当天"
-                : "点按看时长 · 长按看明细");
-
-        boolean today = mode == MODE_TODAY;
-        if (today) {
-            contTv.setText(durZero(s.continuousMs));
-            contSubTv.setText("今天最长 " + durZero(day.longestContinuousMs));
-        } else {
-            contTv.setText("—");
-            contSubTv.setText("仅今天");
-        }
-
         UsageEngine.BreakStats br = s.br;
         int done = br == null ? 0 : br.completed;
         int early = br == null ? 0 : br.early;
@@ -743,14 +708,38 @@ public final class UsagePanel extends FrameLayout {
         int total = br == null ? 0 : br.total;
         int full = Math.max(0, done - early);
         int base = Math.max(0, total - skip);
-        if (total <= 0) {
+        boolean today = mode == MODE_TODAY;
+        boolean hasBreak = total > 0;
+        String breakLabel;
+        if (s.isRange) breakLabel = "区间休息";
+        else if (today) breakLabel = "今日休息";
+        else if (mode == MODE_YESTERDAY) breakLabel = "昨日休息";
+        else breakLabel = "当日休息";
+        breakDurLabelTv.setText(breakLabel);
+        breakDurLabelTv.setVisibility(hasBreak ? VISIBLE : GONE);
+        breakValues.setVisibility(hasBreak ? VISIBLE : GONE);
+        breakBar.setVisibility(hasBreak ? VISIBLE : GONE);
+        breakBreakdown.setVisibility(hasBreak ? VISIBLE : GONE);
+        breakEmptyTv.setVisibility(hasBreak ? GONE : VISIBLE);
+        if (!hasBreak) {
             breakRateTv.setText("—");
-            breakSubTv.setText(today ? "今天还没有休息记录" : "区间内没有休息记录");
+            breakDurTv.setText("—");
+            if (s.isRange) breakEmptyTv.setText("这段时间内还没有休息记录");
+            else if (today) breakEmptyTv.setText("今天还没有休息记录，完成休息后会显示达标率");
+            else if (mode == MODE_YESTERDAY) breakEmptyTv.setText("昨天还没有休息记录");
+            else breakEmptyTv.setText("这一天还没有休息记录");
+            breakBar.setFraction(0f);
         } else {
             breakRateTv.setText(base > 0 ? Math.round(full * 100f / base) + "%" : "—");
-            breakSubTv.setText("完整 " + full + " · 提前 " + early + " · 跳过 " + skip);
+            breakDurTv.setText(durBreak(br == null ? 0L : br.breakSec));
+            breakDoneTv.setText("完成 " + full);
+            breakEarlyTv.setText("提前 " + early);
+            breakSkipTv.setText("跳过 " + skip);
+            breakBar.setFraction(base > 0 ? (float) full / (float) base : 0f);
         }
         renderApps(day, s.icons);
+        lastDataMode = mode;
+        lastDataAnchor = anchorDay;
     }
 
     private String dateLabel(Snapshot s) {
@@ -913,6 +902,29 @@ public final class UsagePanel extends FrameLayout {
                 card.addView(div, dl);
             }
         }
+        View pickDiv = new View(getContext());
+        pickDiv.setBackgroundColor(dividerColor);
+        LinearLayout.LayoutParams pdl = new LinearLayout.LayoutParams(MP, Math.max(1, dp(0.6f)));
+        pdl.topMargin = dp(2);
+        pdl.bottomMargin = dp(2);
+        card.addView(pickDiv, pdl);
+        LinearLayout pickRow = new LinearLayout(getContext());
+        pickRow.setOrientation(LinearLayout.HORIZONTAL);
+        pickRow.setGravity(Gravity.CENTER_VERTICAL);
+        pickRow.setMinimumHeight(dp(44));
+        TextView pickLabel = text("选择日期", 14, bodyColor, false);
+        pickLabel.setLayoutParams(new LinearLayout.LayoutParams(0, WC, 1f));
+        pickRow.addView(pickLabel);
+        TextView pickMark = text("›", 20, bodyColor, false);
+        pickMark.setGravity(Gravity.CENTER);
+        pickRow.addView(pickMark, new LinearLayout.LayoutParams(dp(24), dp(44)));
+        pickRow.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                d.dismiss();
+                showDatePicker();
+            }
+        });
+        card.addView(pickRow, new LinearLayout.LayoutParams(MP, dp(44)));
         d.setContentView(card);
         Window w = d.getWindow();
         if (w != null) {
@@ -923,6 +935,10 @@ public final class UsagePanel extends FrameLayout {
             w.setGravity(Gravity.CENTER);
         }
         d.show();
+    }
+
+    private void showDatePicker() {
+        new DateCalendarPicker();
     }
 
     private void renderApps(UsageEngine.DayUse day, Map<String, Drawable> icons) {
@@ -970,7 +986,7 @@ public final class UsagePanel extends FrameLayout {
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(12), 0, dp(12));
+        row.setPadding(0, dp(13), 0, dp(13));
 
         ImageView iv = new ImageView(ctx);
         iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -1167,40 +1183,10 @@ public final class UsagePanel extends FrameLayout {
         head.addView(close);
         page.addView(head, new LinearLayout.LayoutParams(MP, WC));
 
-        // 日期行：静态占位
-        LinearLayout dateRow = new LinearLayout(ctx);
-        dateRow.setOrientation(LinearLayout.HORIZONTAL);
-        dateRow.setGravity(Gravity.CENTER_VERTICAL);
-        dateRow.setPadding(0, dp(12), 0, 0);
-        TextView prev = arrow("‹");
-        TextView today = text("今天", 12, titleColor, false);
-        today.setGravity(Gravity.CENTER);
-        today.setPadding(dp(10), dp(7), dp(10), dp(7));
-        today.setBackground(round(chipColor, 16));
-        TextView nextArrow = arrow("›");
-        dateRow.addView(prev, new LinearLayout.LayoutParams(dp(26), dp(30)));
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(WC, WC);
-        dlp.leftMargin = dp(2);
-        dlp.rightMargin = dp(2);
-        dateRow.addView(today, dlp);
-        dateRow.addView(nextArrow, new LinearLayout.LayoutParams(dp(26), dp(30)));
-        dateRow.addView(new View(ctx), new LinearLayout.LayoutParams(0, 1, 1f));
-        TextView chip1 = text("所有应用", 11.5f, titleColor, false);
-        chip1.setPadding(dp(10), dp(7), dp(10), dp(7));
-        chip1.setBackground(round(chipColor, 16));
-        TextView chip2 = text("按时长", 11.5f, bodyColor, false);
-        chip2.setPadding(dp(10), dp(7), dp(10), dp(7));
-        chip2.setBackground(round(chipColor, 16));
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(WC, WC);
-        clp.leftMargin = dp(6);
-        dateRow.addView(chip1, clp);
-        dateRow.addView(chip2, new LinearLayout.LayoutParams(WC, WC));
-        page.addView(dateRow);
-
         // 图表卡
         LinearLayout chart = new LinearLayout(ctx);
         chart.setOrientation(LinearLayout.VERTICAL);
-        chart.setPadding(dp(16), dp(14), dp(16), dp(14));
+        chart.setPadding(dp(16), dp(16), dp(16), dp(14));
         chart.setBackground(roundGrad(dark ? 0xFF17243A : 0xFFFFFFFF,
                 dark ? 0xFF0F1929 : 0xFFFDFEFF, 24));
         LinearLayout.LayoutParams chartLp = new LinearLayout.LayoutParams(MP, WC);
@@ -1210,71 +1196,93 @@ public final class UsagePanel extends FrameLayout {
         LinearLayout chartHead = new LinearLayout(ctx);
         chartHead.setOrientation(LinearLayout.HORIZONTAL);
         chartHead.setGravity(Gravity.CENTER_VERTICAL);
-        TextView chartLabel = text("应用使用趋势", 11.5f, faintColor, false);
-        chartLabel.setLayoutParams(new LinearLayout.LayoutParams(0, WC, 1f));
+        TextView chartLabel = text("应用使用趋势", 12.5f, faintColor, false);
         chartHead.addView(chartLabel);
-        chartHead.addView(skelBlock(24, 16, box, 8f, 8, 0));
+
+        LinearLayout dateNav = new LinearLayout(ctx);
+        dateNav.setOrientation(LinearLayout.HORIZONTAL);
+        dateNav.setGravity(Gravity.CENTER_VERTICAL);
+        dateNav.setBackground(round(chipColor, 15));
+        TextView prev = arrow("‹");
+        TextView today = text("今天", 12.5f, titleColor, false);
+        today.setGravity(Gravity.CENTER);
+        today.setSingleLine(true);
+        today.setMinWidth(dp(54));
+        TextView nextArrow = arrow("›");
+        dateNav.addView(prev, new LinearLayout.LayoutParams(dp(32), dp(30)));
+        dateNav.addView(today, new LinearLayout.LayoutParams(WC, dp(30)));
+        dateNav.addView(nextArrow, new LinearLayout.LayoutParams(dp(32), dp(30)));
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(WC, dp(30));
+        dlp.leftMargin = dp(10);
+        chartHead.addView(dateNav, dlp);
+        chartHead.addView(new View(ctx), new LinearLayout.LayoutParams(0, 1, 1f));
+        chartHead.addView(skelBlock(24, 16, box, 8f, 0, 0));
         chartHead.addView(skelBlock(24, 16, box, 8f, 2, 0));
         chart.addView(chartHead, new LinearLayout.LayoutParams(MP, WC));
 
         View plotView = new View(ctx);
         plotView.setBackground(round(plot, 12));
-        LinearLayout.LayoutParams plotLp = new LinearLayout.LayoutParams(MP, dp(116));
-        plotLp.topMargin = dp(10);
+        LinearLayout.LayoutParams plotLp = new LinearLayout.LayoutParams(MP, dp(242));
+        plotLp.topMargin = dp(6);
         chart.addView(plotView, plotLp);
 
         LinearLayout foot = new LinearLayout(ctx);
         foot.setOrientation(LinearLayout.HORIZONTAL);
-        foot.setGravity(Gravity.BOTTOM);
-        foot.setPadding(0, dp(8), 0, 0);
-        LinearLayout cmpCol = new LinearLayout(ctx);
-        cmpCol.setOrientation(LinearLayout.VERTICAL);
-        cmpCol.setGravity(Gravity.START | Gravity.BOTTOM);
-        cmpCol.addView(text("较昨日", 10.5f, faintColor, false), new LinearLayout.LayoutParams(MP, WC));
-        cmpCol.addView(skelBlock(96, 20, box, 5f, 0, 6));
-        foot.addView(cmpCol, new LinearLayout.LayoutParams(0, WC, 1f));
-        LinearLayout totalCol = new LinearLayout(ctx);
-        totalCol.setOrientation(LinearLayout.VERTICAL);
-        totalCol.setGravity(Gravity.END);
-        TextView totalLabel = text("总使用量", 10.5f, faintColor, false);
-        totalLabel.setGravity(Gravity.END);
-        totalCol.addView(totalLabel, new LinearLayout.LayoutParams(MP, WC));
-        View totalBar = skelBlock(80, 20, box, 5f, 0, 6);
-        ((LinearLayout.LayoutParams) totalBar.getLayoutParams()).gravity = Gravity.END;
-        totalCol.addView(totalBar);
-        foot.addView(totalCol, new LinearLayout.LayoutParams(WC, WC));
+        foot.setGravity(Gravity.CENTER_VERTICAL);
+        foot.setPadding(0, dp(12), 0, 0);
+        foot.addView(text("总使用量", 20, bodyColor, false), new LinearLayout.LayoutParams(0, WC, 1f));
+        foot.addView(skelBlock(80, 24, box, 5f, 0, 0));
         chart.addView(foot, new LinearLayout.LayoutParams(MP, WC));
 
         // 概览卡
         LinearLayout overview = new LinearLayout(ctx);
-        overview.setOrientation(LinearLayout.HORIZONTAL);
-        overview.setGravity(Gravity.CENTER_VERTICAL);
+        overview.setOrientation(LinearLayout.VERTICAL);
         overview.setPadding(dp(18), dp(16), dp(18), dp(16));
         overview.setBackground(round(cardColor, 22));
         LinearLayout.LayoutParams ovLp = new LinearLayout.LayoutParams(MP, WC);
-        ovLp.topMargin = dp(12);
+        ovLp.topMargin = dp(14);
         page.addView(overview, ovLp);
 
-        LinearLayout contCol = new LinearLayout(ctx);
-        contCol.setOrientation(LinearLayout.VERTICAL);
-        contCol.addView(text("连续用眼", 11.5f, faintColor, false), new LinearLayout.LayoutParams(MP, WC));
-        contCol.addView(skelBlock(72, 24, box, 6f, 0, 6));
-        contCol.addView(skelBlock(88, 10, box2, 4f, 0, 5));
-        overview.addView(contCol, new LinearLayout.LayoutParams(0, WC, 0.92f));
-        overview.addView(new View(ctx), new LinearLayout.LayoutParams(dp(22), 1));
+        LinearLayout breakLabels = new LinearLayout(ctx);
+        breakLabels.setOrientation(LinearLayout.HORIZONTAL);
+        breakLabels.setGravity(Gravity.CENTER_VERTICAL);
+        TextView breakTitle = text("休息达标", 12.5f, bodyColor, false);
+        breakTitle.setLayoutParams(new LinearLayout.LayoutParams(0, WC, 1f));
+        breakLabels.addView(breakTitle);
+        breakLabels.addView(text("今日休息", 12.5f, bodyColor, false));
+        overview.addView(breakLabels, new LinearLayout.LayoutParams(MP, WC));
 
-        LinearLayout restCol = new LinearLayout(ctx);
-        restCol.setOrientation(LinearLayout.VERTICAL);
-        restCol.addView(text("休息达标", 11.5f, faintColor, false), new LinearLayout.LayoutParams(MP, WC));
-        restCol.addView(skelBlock(56, 24, box, 6f, 0, 6));
-        restCol.addView(skelBlock(64, 10, box2, 4f, 0, 5));
-        overview.addView(restCol, new LinearLayout.LayoutParams(0, WC, 1.08f));
+        LinearLayout breakValues = new LinearLayout(ctx);
+        breakValues.setOrientation(LinearLayout.HORIZONTAL);
+        breakValues.setGravity(Gravity.CENTER_VERTICAL);
+        breakValues.addView(skelBlock(56, 24, box, 6f, 0, 0));
+        breakValues.addView(new View(ctx), new LinearLayout.LayoutParams(0, 1, 1f));
+        breakValues.addView(skelBlock(80, 24, box, 6f, 0, 0));
+        overview.addView(breakValues, new LinearLayout.LayoutParams(MP, WC));
+
+        View barTrack = new View(ctx);
+        barTrack.setBackground(round(trackColor, 2));
+        LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(MP, dp(4));
+        barLp.topMargin = dp(4);
+        overview.addView(barTrack, barLp);
+
+        LinearLayout breakBreakdown = new LinearLayout(ctx);
+        breakBreakdown.setOrientation(LinearLayout.HORIZONTAL);
+        breakBreakdown.setGravity(Gravity.CENTER_VERTICAL);
+        breakBreakdown.addView(skelBlock(46, 10, box2, 4f, 0, 0));
+        breakBreakdown.addView(new View(ctx), new LinearLayout.LayoutParams(0, 1, 1f));
+        breakBreakdown.addView(skelBlock(46, 10, box2, 4f, 0, 0));
+        breakBreakdown.addView(new View(ctx), new LinearLayout.LayoutParams(0, 1, 1f));
+        breakBreakdown.addView(skelBlock(46, 10, box2, 4f, 0, 0));
+        LinearLayout.LayoutParams bdLp = new LinearLayout.LayoutParams(MP, WC);
+        bdLp.topMargin = dp(6);
+        overview.addView(breakBreakdown, bdLp);
 
         // 排行
         LinearLayout appHead = new LinearLayout(ctx);
         appHead.setOrientation(LinearLayout.HORIZONTAL);
         appHead.setGravity(Gravity.CENTER_VERTICAL);
-        appHead.setPadding(0, dp(20), 0, dp(2));
+        appHead.setPadding(0, dp(28), 0, dp(2));
         TextView appTitle = text("使用最多的应用", 17, titleColor, true);
         appHead.addView(appTitle, new LinearLayout.LayoutParams(0, WC, 1f));
         page.addView(appHead, new LinearLayout.LayoutParams(MP, WC));
@@ -1285,8 +1293,7 @@ public final class UsagePanel extends FrameLayout {
             LinearLayout row = new LinearLayout(ctx);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(MP, dp(66));
-            if (i == 0) rlp.topMargin = dp(8);
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(MP, dp(68));
             rows.addView(row, rlp);
             View iconBox = new View(ctx);
             iconBox.setBackground(round(box2, 10));
@@ -1307,12 +1314,35 @@ public final class UsagePanel extends FrameLayout {
     private void showEmpty(boolean permissionOk) {
         scroll.setVisibility(GONE);
         emptyBox.setVisibility(VISIBLE);
-        if (permissionOk) {
-            emptyTitle.setText("今天还没有用眼数据");
-            emptySub.setText("解锁、使用应用后，这里会显示屏幕时间与分应用排行");
-        } else {
+        if (!permissionOk) {
             emptyTitle.setText("需要开启应用使用情况权限");
             emptySub.setText("系统设置 → 权限 → 使用情况访问 → 护眼助手");
+        } else if (mode == MODE_TODAY) {
+            emptyTitle.setText("今天还没有用眼数据");
+            emptySub.setText("解锁、使用应用后，这里会显示屏幕时间与分应用排行");
+        } else if (mode == MODE_YESTERDAY) {
+            emptyTitle.setText("昨天还没有用眼数据");
+            emptySub.setText("当天没有记录到屏幕时间与分应用排行");
+        } else if (mode == MODE_7 || mode == MODE_14 || mode == MODE_28) {
+            emptyTitle.setText("这段时间还没有用眼数据");
+            emptySub.setText("这段时间没有记录到屏幕时间与分应用排行");
+        } else {
+            emptyTitle.setText("这一天还没有用眼数据");
+            emptySub.setText("当天没有记录到屏幕时间与分应用排行");
+        }
+    }
+
+    /** 空数据页点击任意位置后，回到最近一次有数据的视图；没有可回退的视图则回到今天。 */
+    private void leaveEmpty() {
+        if (lastDataMode >= 0) {
+            mode = lastDataMode;
+            anchorDay = lastDataAnchor;
+            showContent();
+            refresh();
+        } else {
+            mode = MODE_TODAY;
+            anchorDay = startOfDay(System.currentTimeMillis());
+            refresh();
         }
     }
 
@@ -1362,11 +1392,6 @@ public final class UsagePanel extends FrameLayout {
         return a.pkg == null ? "—" : a.pkg;
     }
 
-    /** 0 也显示成“0分”，避免副行出现“今天最长 —”。 */
-    private String durZero(long ms) {
-        return ms <= 0L ? "0分" : durShort(ms);
-    }
-
     private String durShort(long ms) {
         if (ms <= 0L) return "—";
         long sec = ms / 1000L;
@@ -1377,6 +1402,12 @@ public final class UsagePanel extends FrameLayout {
         long m = min % 60L;
         if (m == 0) return h + "时";
         return h + "时" + m + "分";
+    }
+
+    private String durBreak(long sec) {
+        if (sec <= 0L) return "0秒";
+        int s = (int) Math.min(sec, Integer.MAX_VALUE);
+        return Util.durBrief(s).replace(" ", "");
     }
 
     private String fmtPct(float pct) {
@@ -1448,6 +1479,442 @@ public final class UsagePanel extends FrameLayout {
                     canvas.drawRoundRect(new RectF(x, h * (1f - hs[i]), x + barW, h * 0.74f),
                             barW * 0.3f, barW * 0.3f, p);
                 }
+            }
+        }
+    }
+
+    /**
+     * 年/月/日日历选择器：标题 2026年12月，点击标题展开年份切换与月份网格。
+     * 有归档数据的日期/月份/年份才可点击；没有数据的方向不显示箭头。
+     */
+    private final class DateCalendarPicker {
+        private final Dialog dialog;
+        private final int minYear = 2000;
+        private final long todayStart;
+        private final int todayYear;
+        private final int todayMonth;
+        private final int selectedYear;
+        private final int selectedMonth;
+        private final int selectedDay;
+        private final boolean hasSelectedDay;
+        private int year;
+        private int month;
+        private boolean quickMode;
+        private int quickYear;
+        private int[] dataYears = new int[0];
+        private final LinearLayout weekRow;
+        private final LinearLayout grid;
+        private final LinearLayout monthGrid;
+        private final TextView titleTv;
+        private final TextView titleHint;
+        private final TextView prevArrow;
+        private final TextView nextArrow;
+
+        DateCalendarPicker() {
+            Calendar tc = Calendar.getInstance();
+            todayStart = startOfDay(tc.getTimeInMillis());
+            tc.setTimeInMillis(todayStart);
+            todayYear = tc.get(Calendar.YEAR);
+            todayMonth = tc.get(Calendar.MONTH);
+
+            long anchor = anchorDay > 0 ? startOfDay(anchorDay) : todayStart;
+            if (anchor > todayStart) anchor = todayStart;
+            Calendar init = Calendar.getInstance();
+            init.setTimeInMillis(anchor);
+            year = init.get(Calendar.YEAR);
+            month = init.get(Calendar.MONTH);
+            if (year < minYear) {
+                year = minYear;
+                month = 0;
+            }
+            if (year > todayYear || (year == todayYear && month > todayMonth)) {
+                year = todayYear;
+                month = todayMonth;
+            }
+
+            boolean single = mode == MODE_TODAY || mode == MODE_YESTERDAY || mode == MODE_CUSTOM;
+            hasSelectedDay = single;
+            if (single) {
+                selectedYear = init.get(Calendar.YEAR);
+                selectedMonth = init.get(Calendar.MONTH);
+                selectedDay = init.get(Calendar.DAY_OF_MONTH);
+            } else {
+                selectedYear = -1;
+                selectedMonth = -1;
+                selectedDay = -1;
+            }
+
+            dialog = new Dialog(getContext());
+            dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+            LinearLayout card = new LinearLayout(getContext());
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setBackground(round(cardColor, 20));
+            card.setPadding(dp(16), dp(18), dp(16), dp(12));
+
+            LinearLayout header = new LinearLayout(getContext());
+            header.setOrientation(LinearLayout.HORIZONTAL);
+            header.setGravity(Gravity.CENTER_VERTICAL);
+            prevArrow = arrow("‹");
+            prevArrow.setGravity(Gravity.CENTER);
+            header.addView(prevArrow, new LinearLayout.LayoutParams(dp(40), dp(44)));
+
+            LinearLayout titleRow = new LinearLayout(getContext());
+            titleRow.setOrientation(LinearLayout.HORIZONTAL);
+            titleRow.setGravity(Gravity.CENTER);
+            titleRow.setClickable(true);
+            titleRow.setContentDescription("切换年份和月份");
+            titleTv = text("", 21, titleColor, false);
+            titleTv.setGravity(Gravity.CENTER_VERTICAL);
+            titleRow.addView(titleTv, new LinearLayout.LayoutParams(WC, WC));
+            titleHint = text("▾", 12, bodyColor, false);
+            LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(WC, WC);
+            hintLp.leftMargin = dp(3);
+            titleRow.addView(titleHint, hintLp);
+            LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, dp(44), 1f);
+            titleLp.gravity = Gravity.CENTER;
+            header.addView(titleRow, titleLp);
+
+            nextArrow = arrow("›");
+            nextArrow.setGravity(Gravity.CENTER);
+            header.addView(nextArrow, new LinearLayout.LayoutParams(dp(40), dp(44)));
+            card.addView(header, new LinearLayout.LayoutParams(MP, WC));
+
+            weekRow = new LinearLayout(getContext());
+            weekRow.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams weekLp = new LinearLayout.LayoutParams(MP, WC);
+            weekLp.topMargin = dp(4);
+            String[] weekdays = {"一", "二", "三", "四", "五", "六", "日"};
+            for (int i = 0; i < weekdays.length; i++) {
+                TextView w = text(weekdays[i], 11.5f, accentColor, false);
+                w.setGravity(Gravity.CENTER);
+                weekRow.addView(w, new LinearLayout.LayoutParams(0, dp(28), 1f));
+            }
+            card.addView(weekRow, weekLp);
+
+            grid = new LinearLayout(getContext());
+            grid.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout.LayoutParams gridLp = new LinearLayout.LayoutParams(MP, WC);
+            gridLp.topMargin = dp(2);
+            card.addView(grid, gridLp);
+
+            monthGrid = new LinearLayout(getContext());
+            monthGrid.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout.LayoutParams monthLp = new LinearLayout.LayoutParams(MP, WC);
+            monthLp.topMargin = dp(10);
+            card.addView(monthGrid, monthLp);
+
+            prevArrow.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    if (quickMode) stepQuickYear(-1);
+                    else moveMonth(-1);
+                }
+            });
+            nextArrow.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    if (quickMode) stepQuickYear(1);
+                    else moveMonth(1);
+                }
+            });
+            titleRow.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    toggleQuickMode();
+                }
+            });
+
+            dialog.setContentView(card);
+            Window w = dialog.getWindow();
+            if (w != null) {
+                w.setBackgroundDrawable(new ColorDrawable(0));
+                w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+                w.setDimAmount(0.32f);
+                int width = dp(336);
+                int screenW = getResources().getDisplayMetrics().widthPixels;
+                width = Math.min(width, screenW - dp(24));
+                w.setLayout(Math.max(dp(280), width), WC);
+                w.setGravity(Gravity.CENTER);
+            }
+            refreshCalendar();
+            dialog.show();
+        }
+
+        private void toggleQuickMode() {
+            if (quickMode) {
+                quickMode = false;
+                refreshCalendar();
+                return;
+            }
+            quickMode = true;
+            quickYear = year;
+            dataYears = UsageEngine.archivedYears(ctx);
+            refreshQuickPanel();
+        }
+
+        private void stepQuickYear(int delta) {
+            int target = nearestDataYear(quickYear + delta, delta > 0 ? 1 : -1);
+            if (target < 0) return;
+            quickYear = target;
+            refreshQuickPanel();
+        }
+
+        private int nearestDataYear(int from, int dir) {
+            int y = from;
+            while (y >= minYear && y <= todayYear) {
+                if (yearHasData(y)) return y;
+                y += dir;
+            }
+            return -1;
+        }
+
+        private boolean yearHasData(int y) {
+            if (y < minYear || y > todayYear) return false;
+            if (y == todayYear || y == year) return true;
+            for (int i = 0; i < dataYears.length; i++) {
+                if (dataYears[i] == y) return true;
+            }
+            return false;
+        }
+
+        private void moveMonth(int delta) {
+            int idx = year * 12 + month + delta;
+            int minIdx = minYear * 12;
+            int maxIdx = todayYear * 12 + todayMonth;
+            if (idx < minIdx || idx > maxIdx) return;
+            year = idx / 12;
+            month = idx % 12;
+            refreshCalendar();
+        }
+
+        private boolean[] monthData(int y, int m) {
+            long start = dayStartOf(y, m, 1);
+            long end = dayStartOf(y, m + 1, 1);
+            boolean[] flags = UsageEngine.archivedDays(ctx, start, end);
+            if (flags == null) flags = new boolean[0];
+            if (todayStart >= start && todayStart < end) {
+                int ti = (int) ((todayStart - start) / 86400000L);
+                if (ti >= 0 && ti < flags.length) flags[ti] = true;
+            }
+            return flags;
+        }
+
+        private boolean monthHasData(int y, int m) {
+            int idx = y * 12 + m;
+            if (idx < minYear * 12 || idx > todayYear * 12 + todayMonth) return false;
+            boolean[] flags = monthData(y, m);
+            for (int i = 0; i < flags.length; i++) {
+                if (flags[i]) return true;
+            }
+            return false;
+        }
+
+        private void setArrowVisible(TextView tv, boolean visible) {
+            tv.setVisibility(visible ? View.VISIBLE : View.INVISIBLE);
+            tv.setEnabled(visible);
+            tv.setClickable(visible);
+            tv.setTextColor(bodyColor);
+        }
+
+        private void refreshCalendar() {
+            titleTv.setText(year + "年" + (month + 1) + "月");
+            titleHint.setText("▾");
+            weekRow.setVisibility(View.VISIBLE);
+            grid.setVisibility(View.VISIBLE);
+            monthGrid.setVisibility(View.GONE);
+
+            int prevY = year;
+            int prevM = month - 1;
+            if (prevM < 0) {
+                prevM = 11;
+                prevY--;
+            }
+            int nextY = year;
+            int nextM = month + 1;
+            if (nextM > 11) {
+                nextM = 0;
+                nextY++;
+            }
+            int curIdx = year * 12 + month;
+            int minIdx = minYear * 12;
+            int maxIdx = todayYear * 12 + todayMonth;
+            setArrowVisible(prevArrow, curIdx > minIdx && monthHasData(prevY, prevM));
+            setArrowVisible(nextArrow, curIdx < maxIdx && monthHasData(nextY, nextM));
+
+            grid.removeAllViews();
+            boolean[] flags = monthData(year, month);
+            Calendar cal = Calendar.getInstance();
+            cal.clear();
+            cal.set(Calendar.YEAR, year);
+            cal.set(Calendar.MONTH, month);
+            cal.set(Calendar.DAY_OF_MONTH, 1);
+            int firstOffset = (cal.get(Calendar.DAY_OF_WEEK) + 5) % 7;
+            int daysInMonth = cal.getActualMaximum(Calendar.DAY_OF_MONTH);
+            int rows = (firstOffset + daysInMonth + 6) / 7;
+            int cell = 0;
+            for (int r = 0; r < rows; r++) {
+                LinearLayout row = new LinearLayout(getContext());
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                for (int col = 0; col < 7; col++, cell++) {
+                    int day = cell - firstOffset + 1;
+                    if (day < 1 || day > daysInMonth) {
+                        View blank = new View(getContext());
+                        blank.setLayoutParams(new LinearLayout.LayoutParams(0, dp(42), 1f));
+                        blank.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                        row.addView(blank);
+                        continue;
+                    }
+                    FrameLayout holder = new FrameLayout(getContext());
+                    holder.setLayoutParams(new LinearLayout.LayoutParams(0, dp(42), 1f));
+                    TextView dayTv = new TextView(getContext());
+                    dayTv.setGravity(Gravity.CENTER);
+                    dayTv.setTextSize(15);
+                    dayTv.setText(String.valueOf(day));
+                    holder.addView(dayTv, new FrameLayout.LayoutParams(dp(36), dp(36), Gravity.CENTER));
+
+                    final long dayStart = dayStartOf(year, month, day);
+                    boolean future = dayStart > todayStart;
+                    boolean selected = hasSelectedDay && day == selectedDay
+                            && year == selectedYear && month == selectedMonth;
+                    boolean isToday = dayStart == todayStart;
+                    boolean hasData = day <= flags.length && flags[day - 1];
+                    boolean enabled = !future && (hasData || selected || isToday);
+                    if (selected) {
+                        dayTv.setTextColor(Color.WHITE);
+                        dayTv.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+                        dayTv.setBackground(round(accentColor, 18));
+                        holder.setOnClickListener(dayClickListener(dayStart));
+                    } else if (!enabled) {
+                        dayTv.setTextColor(faintColor);
+                        dayTv.setAlpha(0.8f);
+                    } else {
+                        dayTv.setTextColor(isToday ? accentColor : titleColor);
+                        if (isToday) {
+                            dayTv.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+                        }
+                        holder.setOnClickListener(dayClickListener(dayStart));
+                    }
+                    row.addView(holder);
+                }
+                grid.addView(row);
+            }
+        }
+
+        private void refreshQuickPanel() {
+            titleTv.setText(quickYear + "年");
+            titleHint.setText("▴");
+            weekRow.setVisibility(View.GONE);
+            grid.setVisibility(View.GONE);
+            monthGrid.setVisibility(View.VISIBLE);
+            int prevY = nearestDataYear(quickYear - 1, -1);
+            int nextY = nearestDataYear(quickYear + 1, 1);
+            setArrowVisible(prevArrow, prevY >= 0);
+            setArrowVisible(nextArrow, nextY >= 0);
+            buildMonthGrid();
+        }
+
+        private void buildMonthGrid() {
+            monthGrid.removeAllViews();
+            Calendar yc = Calendar.getInstance();
+            yc.clear();
+            yc.set(quickYear, 0, 1, 0, 0, 0);
+            long yearStart = startOfDay(yc.getTimeInMillis());
+            yc.clear();
+            yc.set(quickYear + 1, 0, 1, 0, 0, 0);
+            long yearEnd = startOfDay(yc.getTimeInMillis());
+            boolean[] days = UsageEngine.archivedDays(ctx, yearStart, yearEnd);
+            boolean[] months = new boolean[12];
+            if (days != null && days.length > 0) {
+                Calendar walk = Calendar.getInstance();
+                walk.setTimeInMillis(yearStart);
+                for (int i = 0; i < days.length; i++) {
+                    if (days[i]) months[walk.get(Calendar.MONTH)] = true;
+                    walk.add(Calendar.DAY_OF_MONTH, 1);
+                }
+            }
+            if (quickYear == todayYear) months[todayMonth] = true;
+            for (int r = 0; r < 4; r++) {
+                LinearLayout row = new LinearLayout(getContext());
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                for (int col = 0; col < 3; col++) {
+                    final int m = r * 3 + col;
+                    FrameLayout holder = new FrameLayout(getContext());
+                    boolean future = quickYear > todayYear
+                            || (quickYear == todayYear && m > todayMonth);
+                    boolean selected = quickYear == year && m == month;
+                    boolean enabled = !future && (months[m] || selected);
+                    TextView tv = text((m + 1) + "月", 14, enabled ? titleColor : faintColor, false);
+                    tv.setGravity(Gravity.CENTER);
+                    if (selected && enabled) {
+                        tv.setTextColor(Color.WHITE);
+                        tv.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+                        tv.setBackground(round(accentColor, 17));
+                        int ph = dp(13);
+                        int pv = dp(6);
+                        tv.setPadding(ph, pv, ph, pv);
+                    } else if (!enabled) {
+                        tv.setAlpha(0.8f);
+                    }
+                    holder.addView(tv, new FrameLayout.LayoutParams(WC, WC, Gravity.CENTER));
+                    if (enabled) {
+                        final int fm = m;
+                        holder.setOnClickListener(new View.OnClickListener() {
+                            @Override public void onClick(View v) {
+                                year = quickYear;
+                                month = fm;
+                                quickMode = false;
+                                refreshCalendar();
+                            }
+                        });
+                    }
+                    row.addView(holder, new LinearLayout.LayoutParams(0, dp(44), 1f));
+                }
+                monthGrid.addView(row);
+            }
+        }
+
+        private View.OnClickListener dayClickListener(final long dayStart) {
+            return new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    dialog.dismiss();
+                    jumpToDay(dayStart);
+                }
+            };
+        }
+
+        private long dayStartOf(int y, int m, int d) {
+            Calendar cal = Calendar.getInstance();
+            cal.clear();
+            cal.set(y, m, d, 0, 0, 0);
+            cal.set(Calendar.MILLISECOND, 0);
+            return cal.getTimeInMillis();
+        }
+    }
+
+    /** 休息达标进度条：轨道常显，填充长度跟随完成率。 */
+    private static final class RestBar extends View {
+        private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private float fraction = 0f;
+
+        RestBar(Context c, int trackColor, int fillColor) {
+            super(c);
+            trackPaint.setColor(trackColor);
+            fillPaint.setColor(fillColor);
+        }
+
+        void setFraction(float f) {
+            float clamped = Math.max(0f, Math.min(1f, f));
+            if (Math.abs(clamped - fraction) < 0.001f) return;
+            fraction = clamped;
+            invalidate();
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            int w = getWidth();
+            int h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            float r = h / 2f;
+            canvas.drawRoundRect(new RectF(0, 0, w, h), r, r, trackPaint);
+            if (fraction > 0f) {
+                canvas.drawRoundRect(new RectF(0, 0, w * fraction, h), r, r, fillPaint);
             }
         }
     }
