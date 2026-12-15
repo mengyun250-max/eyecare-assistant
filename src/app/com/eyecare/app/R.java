@@ -44,6 +44,8 @@ public final class R {
     public static final class layout {
         public static final int eyecare_widget = 0x7f050000;
         public static final int eyecare_widget_small = 0x7f050001;
+        public static final int eyecare_widget_tall = 0x7f050002;
+        public static final int eyecare_widget_narrow_tall = 0x7f050003;
     }
 
     public static final class id {
