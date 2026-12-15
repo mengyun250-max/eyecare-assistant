@@ -726,8 +726,11 @@ def main():
     run(["java", "-jar", T("tools", "apksigner.jar"), "sign", "--ks", KEYSTORE,
          "--ks-key-alias", ALIAS,
          "--ks-pass", "pass:" + KS_PASS, "--key-pass", "pass:" + KEY_PASS,
-         "--min-sdk-version", "26", "--v1-signing-enabled", "false", "--out", final, unsigned])
-    v = run(["java", "-jar", T("tools", "apksigner.jar"), "verify", "--min-sdk-version", "26",
+         "--min-sdk-version", "26",
+         "--v1-signing-enabled", "true", "--v2-signing-enabled", "true",
+         "--v3-signing-enabled", "true", "--out", final, unsigned])
+    # min-sdk 23 时 apksigner 才会校验 v1；24+ 只校验 v2/v3，v1 会显示 false
+    v = run(["java", "-jar", T("tools", "apksigner.jar"), "verify", "--min-sdk-version", "23",
              "--verbose", final])
     print(v.stdout.strip().splitlines()[:4])
     if a.copy_to:
