@@ -43,9 +43,10 @@ public class BackgroundWidget extends AppWidgetProvider {
             R.id.bg_mode_seq,
             R.id.bg_mode_random
     };
-    // 单张位图的内存硬上限（ARGB_8888 最多约 16MB）；清晰度目标由组件实际显示区域决定。
-    private static final int MAX_DECODE_SIDE = 4096;
-    private static final long MAX_DECODE_PIXELS = 4_000_000L;
+    // 单张位图的内存硬上限 100MB（ARGB_8888 每像素 4 字节）；清晰度目标由组件实际显示区域决定。
+    private static final long MAX_DECODE_BYTES = 100L * 1024L * 1024L;
+    private static final int BYTES_PER_PIXEL = 4;
+    private static final long MAX_DECODE_PIXELS = MAX_DECODE_BYTES / BYTES_PER_PIXEL;
 
     @Override
     public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
@@ -204,22 +205,20 @@ public class BackgroundWidget extends AppWidgetProvider {
         }
         String auto = cfg.bgAuto == null ? "" : cfg.bgAuto;
         int cur = indexOf(files, cfg.bgCurrent);
-        int idx;
+        int idx = cur >= 0 ? cur : 0;
         s.useImage = true;
         if (MODE_SEQ.equals(auto)) {
             s.mode = "顺序";
             s.modeKey = MODE_SEQ;
-            idx = Math.abs(cfg.bgIndex) % n;
-            s.info = "下一张 · 第 " + (idx + 1) + " / " + n + " 张";
+            // 顺序模式与固定模式一样展示主页当前选中的背景，不预显“下一张”。
+            s.info = "第 " + (idx + 1) + " / " + n + " 张";
         } else if (MODE_RANDOM.equals(auto)) {
             s.mode = "随机";
             s.modeKey = MODE_RANDOM;
-            idx = cur >= 0 ? cur : 0;
             s.info = "随机 · 共 " + n + " 张";
         } else {
             s.mode = "固定";
             s.modeKey = MODE_FIXED;
-            idx = cur >= 0 ? cur : 0;
             s.info = "第 " + (idx + 1) + " / " + n + " 张";
         }
         s.centerFile = files.get(idx);
@@ -238,15 +237,12 @@ public class BackgroundWidget extends AppWidgetProvider {
     }
 
     /**
-     * 当前预览对应的图片下标：固定随机取 bgCurrent，顺序取游标所指的下一张。
-     * 只读，不调用 BgStore.pick，不推进顺序游标。
+     * 当前预览对应的图片下标：各模式统一取主页当前背景 bgCurrent。
+     * 顺序游标只负责休息页轮换，不再决定组件展示哪张。只读，不调用 BgStore.pick。
      */
     private static int previewIndex(Config cfg, List<File> files, int n) {
         if (files == null || n <= 0) return 0;
         int cur = cfg == null ? -1 : indexOf(files, cfg.bgCurrent);
-        if (cfg == null || !"img".equals(cfg.breakBg)) return cur >= 0 ? cur : 0;
-        String auto = cfg.bgAuto == null ? "" : cfg.bgAuto;
-        if (MODE_SEQ.equals(auto)) return Math.abs(cfg.bgIndex) % n;
         return cur >= 0 ? cur : 0;
     }
 
@@ -268,7 +264,7 @@ public class BackgroundWidget extends AppWidgetProvider {
         int idx = next ? (cur + 1) % n : (cur - 1 + n) % n;
         String auto = cfg == null || cfg.bgAuto == null ? "" : cfg.bgAuto;
         if (MODE_SEQ.equals(auto)) {
-            // 顺序模式：保持顺序模式不变，只移动顺序游标；App 下一次休息会使用游标指向的这张图。
+            // 顺序模式：保持顺序模式不变，展示新图，并让 App 下一次休息使用这张图。
             Settings.put(context, "breakBg", "img", "bgAuto", MODE_SEQ,
                     "bgIndex", idx, "bgCurrent", files.get(idx).getName());
             return;
@@ -533,9 +529,6 @@ public class BackgroundWidget extends AppWidgetProvider {
             float fit = Math.min(stageW / visibleW, stageH / visibleH);
             float targetW = Math.max(1f, visibleW * fit);
             float targetH = Math.max(1f, visibleH * fit);
-            float cap = Math.min(1f, MAX_DECODE_SIDE / Math.max(targetW, targetH));
-            targetW *= cap;
-            targetH *= cap;
             double area = (double) targetW * targetH;
             if (area > MAX_DECODE_PIXELS) {
                 double sc = Math.sqrt(MAX_DECODE_PIXELS / area);

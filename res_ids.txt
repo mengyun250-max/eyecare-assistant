@@ -21,6 +21,7 @@ com.eyecare.app:drawable/widget_bar_accent = 0x7f010015
 com.eyecare.app:drawable/widget_chip = 0x7f010016
 com.eyecare.app:drawable/widget_chip_selected = 0x7f010017
 com.eyecare.app:drawable/widget_thumb_bg = 0x7f010018
+com.eyecare.app:drawable/widget_bg_preview = 0x7f010019
 com.eyecare.app:string/a11y_desc = 0x7f020000
 com.eyecare.app:string/app_name = 0x7f020001
 com.eyecare.app:string/widget_description = 0x7f020002
