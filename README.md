@@ -3,7 +3,7 @@
 按你的使用节奏定时提醒休息，提醒时自动暂停媒体播放，并统计每天真正休息的次数。
 
 - 包名：`com.eyecare.app`
-- 当前版本：`2.13.364`（versionCode 786）
+- 当前版本：`2.13.365`（versionCode 787）
 - 下载：[GitHub Releases](https://github.com/mengyun250-max/eyecare-assistant/releases/latest)
 
 ## 功能

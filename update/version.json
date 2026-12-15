@@ -1,13 +1,13 @@
 {
-  "code": 786,
-  "name": "2.13.364",
-  "size": 409327,
-  "sha256": "7558914cdf5a26ea33a98e18b92513ba2ab6c0da908cd1fa9c8bcc8e318960bd",
-  "notes": "· 新增护眼节奏与护眼背景桌面小组件：支持快捷切换节奏、固定 / 顺序 / 随机背景及上一张 / 下一张\n· 优化桌面小组件全尺寸自适应布局与可读性，补充双列 / 窄高排版，修复休息达标率与倒计时显示\n· 背景组件固定背景与主页同步，最小尺寸与节奏组件一致；按组件实际物理尺寸高清解码背景图\n· 移除背景图片点击查看，完成组件交互与细节优化",
+  "code": 787,
+  "name": "2.13.365",
+  "size": 909613,
+  "sha256": "88f5823a82a9592328cb977c08f3a91cb71b2af2bfd37d3158bc0e90d69e7a42",
+  "notes": "· 护眼背景组件顺序模式与主页背景同步，统一显示“第 X / N 张”\n· 护眼背景、护眼节奏、护眼助手三个组件均新增选择器示例预览图（含深色样式）\n· 背景组件位图上限提升至 100MB，按组件实际显示尺寸高清解码",
   "apk": [
-    "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_786.apk",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_786.apk",
-    "https://cdn.jsdelivr.net/gh/mengyun250-max/eyecare-assistant@main/update/eye_care_usage_786.apk"
+    "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_787.apk",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_787.apk",
+    "https://cdn.jsdelivr.net/gh/mengyun250-max/eyecare-assistant@main/update/eye_care_usage_787.apk"
   ],
-  "url": "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_786.apk"
+  "url": "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_787.apk"
 }

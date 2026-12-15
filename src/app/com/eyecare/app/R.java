@@ -28,6 +28,8 @@ public final class R {
         public static final int widget_chip_selected = 0x7f010017;
         public static final int widget_thumb_bg = 0x7f010018;
         public static final int widget_bg_preview = 0x7f010019;
+        public static final int widget_rhythm_preview = 0x7f01001a;
+        public static final int widget_eyecare_preview = 0x7f01001b;
     }
 
     public static final class string {
