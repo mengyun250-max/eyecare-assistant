@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a11y_desc">用于识别当前正在使用的应用，以便在该应用之上显示护眼提醒；只读取应用包名，不读取屏幕内容、不执行任何操作。</string>
+    <string name="app_name">护眼助手</string>
+</resources>

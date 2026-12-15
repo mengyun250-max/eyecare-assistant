@@ -21,6 +21,8 @@ VERSION_CODE = 1
 VERSION_NAME = "1.0"
 NEW_PACKAGE = None   # 改包名（并存测试包用）
 NEW_LABEL = None     # 应用名改成字面量（并存时好区分）
+WIDGET_RECEIVER = ".EyecareWidget"
+WIDGET_INFO_ID = 0x7f040001
 
 EXPORTED_RES = 0x01010010
 NAME_RES = 0x01010003
@@ -111,6 +113,59 @@ def run(cmd, **kw):
     if p.returncode != 0:
         print("FAILED:", " ".join(cmd)); print(p.stdout[-3000:]); print(p.stderr[-3000:]); sys.exit(1)
     return p
+
+
+def build_resources(outdir):
+    """用 aapt2 从 res/ 重建资源表（保留原有资源 ID）；没有 res/ 时返回 None。"""
+    resdir = T("res")
+    ids_file = T("res_ids.txt")
+    if not os.path.isdir(resdir) or not os.path.exists(ids_file):
+        return None
+    aapt2 = None
+    for cand in ("/opt/android/bin/aapt2", shutil.which("aapt2")):
+        if cand and os.path.exists(cand) and os.access(cand, os.X_OK):
+            aapt2 = cand
+            break
+    if aapt2 is None:
+        print("找不到可用的 aapt2"); sys.exit(1)
+    jar = None
+    for cand in ("/opt/android/platforms/android-36/android.jar",
+                 "/opt/android/platforms/android-35/android.jar",
+                 T("tools", "android.jar")):
+        if os.path.exists(cand):
+            jar = cand
+            break
+    if jar is None:
+        print("找不到 android.jar"); sys.exit(1)
+    tmp = os.path.join(outdir, "resbuild")
+    os.makedirs(tmp, exist_ok=True)
+    compiled = os.path.join(tmp, "compiled.zip")
+    linked = os.path.join(tmp, "resources.apk")
+    manifest = os.path.join(tmp, "manifest.xml")
+    for p in (compiled, linked):
+        if os.path.exists(p):
+            os.remove(p)
+    pkg = NEW_PACKAGE or "com.eyecare.app"
+    with open(manifest, "w", encoding="utf-8") as f:
+        f.write('<?xml version="1.0" encoding="utf-8"?>\n'
+                '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="%s" />\n' % pkg)
+    ids_src = ids_file
+    if pkg != "com.eyecare.app":
+        ids_tmp = os.path.join(tmp, "res_ids.txt")
+        with open(ids_file, "r", encoding="utf-8") as f:
+            text = f.read()
+        with open(ids_tmp, "w", encoding="utf-8") as f:
+            f.write(text.replace("com.eyecare.app:", pkg + ":"))
+        ids_src = ids_tmp
+    run([aapt2, "compile", "--dir", resdir, "-o", compiled])
+    run([aapt2, "link", "-o", linked, "-I", jar, "--manifest", manifest,
+         "--stable-ids", ids_src, "--min-sdk-version", "26", "--target-sdk-version", "35",
+         "--version-code", str(VERSION_CODE), "--version-name", VERSION_NAME, compiled])
+    dump = run([aapt2, "dump", "resources", linked])
+    if ("resource 0x%08x" % WIDGET_INFO_ID) not in dump.stdout:
+        print("资源构建异常：缺少小组件配置资源"); sys.exit(1)
+    print("aapt2 ok ->", linked)
+    return linked
 
 
 def patch_manifest(data):
@@ -272,6 +327,66 @@ def patch_manifest(data):
             changed.setdefault("activities", []).append(".UsageActivity")
 
     root = [walk(e) for e in root if e is not None]
+
+    # 注入桌面小组件接收器。注意 walk() 会把普通 receiver 强制 exported=false，
+    # 所以这里放在 walk 之后，并显式声明 exported=true（与 NextTodo 的组件一致）。
+    for e in root:
+        if e["tag"] != "manifest":
+            continue
+        for app in e["children"]:
+            if app["tag"] != "application":
+                continue
+            has_widget = False
+            for c in app["children"]:
+                if c["tag"] != "receiver":
+                    continue
+                for a in c["attrs"]:
+                    if (a["resid"] == NAME_RES and a["dtype"] == 0x03
+                            and strings[a["value"]] == WIDGET_RECEIVER):
+                        has_widget = True
+            if has_widget:
+                continue
+            ns_idx = strings.index("http://schemas.android.com/apk/res/android")
+
+            def mk_widget_attr(resid, name, str_val=None, int_val=None,
+                               dtype=0x03, ref_val=None):
+                if name in strings:
+                    ni = strings.index(name)
+                else:
+                    strings.append(name)
+                    ni = len(strings) - 1
+                while len(resmap) <= ni:
+                    resmap.append(0)
+                resmap[ni] = resid
+                if str_val is not None:
+                    strings.append(str_val)
+                    vi = len(strings) - 1
+                elif ref_val is not None:
+                    vi = ref_val
+                else:
+                    vi = int_val
+                return dict(ns=ns_idx, name=ni, rawname=name, resid=resid,
+                            raw=None, dtype=dtype, value=vi)
+
+            rec = dict(tag="receiver", ns=0xFFFFFFFF, attrs=[
+                mk_widget_attr(NAME_RES, "name", str_val=WIDGET_RECEIVER),
+                mk_widget_attr(EXPORTED_RES, "exported", int_val=0xFFFFFFFF, dtype=0x12),
+            ], children=[
+                dict(tag="intent-filter", ns=0xFFFFFFFF, attrs=[], children=[
+                    dict(tag="action", ns=0xFFFFFFFF, children=[], attrs=[
+                        mk_widget_attr(NAME_RES, "name",
+                                       str_val="android.appwidget.action.APPWIDGET_UPDATE"),
+                    ]),
+                ]),
+                dict(tag="meta-data", ns=0xFFFFFFFF, attrs=[
+                    mk_widget_attr(NAME_RES, "name", str_val="android.appwidget.provider"),
+                    mk_widget_attr(0x01010025, "resource", ref_val=WIDGET_INFO_ID, dtype=0x01),
+                ], children=[]),
+            ])
+            rec["attrs"].sort(key=lambda a: a["resid"])
+            app["children"].append(rec)
+            changed.setdefault("widget", []).append(WIDGET_RECEIVER)
+
     for e in root:
         if e["tag"] == "manifest":
             put_int(e, 0x0101021b, VERSION_CODE)
@@ -483,6 +598,8 @@ def main():
     os.makedirs(os.path.join(out, "dex"), exist_ok=True)
     OUTD = out
 
+    res_apk = build_resources(OUTD)
+
     # 无障碍配置与运行期能力来自同一组常量：先改配置、再生成常量、最后编译。
     base_zip = zipfile.ZipFile(BASE_APK)
     base_svc_xml = base_zip.read("res/xml/accessibility_service_config.xml")
@@ -558,22 +675,50 @@ def main():
     # 新的应用图标（矢量 XML）：tools/mkicon.py 生成，存在就替换基础包里的同路径条目
     icon_path = T("build", "ic_app.xml")
     icon_new = open(icon_path, "rb").read() if os.path.exists(icon_path) else None
-    for i in src.infolist():
-        n = i.filename
-        if n in ("AndroidManifest.xml", "classes.dex") or n.startswith("META-INF/"):
-            continue
-        data = src.read(n)
-        if n == "res/xml/accessibility_service_config.xml":
-            entries.append((n, svc_xml, False))
-            kept.append(n + " (a11y " + cfg_id + ")")
-            continue
-        if n == "res/drawable/ic_app.xml" and icon_new is not None:
-            data = icon_new
-            kept.append(n + " (replaced)")
-            entries.append((n, data, False))
-            continue
-        entries.append((n, data, n == "resources.arsc"))
-        kept.append(n)
+    if res_apk is not None:
+        res_zip = zipfile.ZipFile(res_apk)
+        res_names = set()
+        for i in res_zip.infolist():
+            n = i.filename
+            res_names.add(n)
+            if n in ("AndroidManifest.xml", "classes.dex") or n.startswith("META-INF/"):
+                continue
+            data = res_zip.read(n)
+            if n == "res/xml/accessibility_service_config.xml":
+                entries.append((n, svc_xml, False))
+                kept.append(n + " (a11y " + cfg_id + ")")
+                continue
+            if n == "res/drawable/ic_app.xml" and icon_new is not None:
+                entries.append((n, icon_new, False))
+                kept.append(n + " (replaced)")
+                continue
+            entries.append((n, data, n == "resources.arsc"))
+            kept.append(n)
+        # 保留基础包里不在重建资源表中的条目（正常只有 android manifest/dex）
+        for i in src.infolist():
+            n = i.filename
+            if (n in res_names or n in ("AndroidManifest.xml", "classes.dex")
+                    or n.startswith("META-INF/")):
+                continue
+            entries.append((n, src.read(n), n == "resources.arsc"))
+            kept.append(n + " (base)")
+    else:
+        for i in src.infolist():
+            n = i.filename
+            if n in ("AndroidManifest.xml", "classes.dex") or n.startswith("META-INF/"):
+                continue
+            data = src.read(n)
+            if n == "res/xml/accessibility_service_config.xml":
+                entries.append((n, svc_xml, False))
+                kept.append(n + " (a11y " + cfg_id + ")")
+                continue
+            if n == "res/drawable/ic_app.xml" and icon_new is not None:
+                data = icon_new
+                kept.append(n + " (replaced)")
+                entries.append((n, data, False))
+                continue
+            entries.append((n, data, n == "resources.arsc"))
+            kept.append(n)
     write_zip_aligned(entries, unsigned)
     print("kept resources:", kept)
 

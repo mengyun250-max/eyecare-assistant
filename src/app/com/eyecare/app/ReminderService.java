@@ -47,6 +47,9 @@ public class ReminderService extends android.app.Service {
             try {
                 com.eyecare.app.usage.UsageEngine.syncArchiveAsync(com.eyecare.app.ReminderService.this);
             } catch (java.lang.Throwable ignored) { }
+            try {
+                com.eyecare.app.EyecareWidget.refreshIfDue(com.eyecare.app.ReminderService.this);
+            } catch (java.lang.Throwable ignored) { }
             com.eyecare.app.ReminderService.this.keepA11yAlive(jCurrentTimeMillis);
             long j = configLoad.nextAt;
             if (j <= 0) {
