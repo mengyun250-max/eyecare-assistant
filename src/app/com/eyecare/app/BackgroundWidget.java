@@ -43,6 +43,9 @@ public class BackgroundWidget extends AppWidgetProvider {
             R.id.bg_mode_seq,
             R.id.bg_mode_random
     };
+    // 单张位图的内存硬上限（ARGB_8888 最多约 16MB）；清晰度目标由组件实际显示区域决定。
+    private static final int MAX_DECODE_SIDE = 4096;
+    private static final long MAX_DECODE_PIXELS = 4_000_000L;
 
     @Override
     public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
@@ -156,7 +159,7 @@ public class BackgroundWidget extends AppWidgetProvider {
                     float heightDp = options == null ? 0f
                             : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0);
                     if (widthDp <= 0f) widthDp = 250f;
-                    if (heightDp <= 0f) heightDp = 110f;
+                    if (heightDp <= 0f) heightDp = 80f;
                     RemoteViews views = build(context, snapshot, palette, widthDp, heightDp);
                     manager.updateAppWidget(id, views);
                 } catch (Throwable ignored) {
@@ -299,7 +302,8 @@ public class BackgroundWidget extends AppWidgetProvider {
     private static RemoteViews build(Context c, Snapshot s, WidgetUi.Palette p,
                                      float widthDp, float heightDp) {
         boolean tall = heightDp >= 160f;
-        boolean small = widthDp < 200f && !tall;
+        boolean compact = heightDp < 100f;
+        boolean small = !tall && (compact || widthDp < 200f);
         int layout = tall ? R.layout.eyecare_bg_widget_tall
                 : small ? R.layout.eyecare_bg_widget_small
                 : R.layout.eyecare_bg_widget;
@@ -310,8 +314,8 @@ public class BackgroundWidget extends AppWidgetProvider {
             hPad = WidgetUi.clamp(widthDp * 0.05f, 12f, 22f);
             vPad = WidgetUi.clamp(heightDp * 0.04f, 10f, 22f);
         } else if (small) {
-            hPad = WidgetUi.clamp(widthDp * 0.065f, 8f, 12f);
-            vPad = WidgetUi.clamp(heightDp * 0.065f, 6f, 10f);
+            hPad = WidgetUi.clamp(widthDp * 0.04f, 6f, 10f);
+            vPad = WidgetUi.clamp(heightDp * 0.045f, 3f, 6f);
         } else {
             hPad = WidgetUi.clamp(widthDp * 0.048f, 10f, 16f);
             vPad = WidgetUi.clamp(heightDp * 0.07f, 8f, 14f);
@@ -331,11 +335,11 @@ public class BackgroundWidget extends AppWidgetProvider {
             modeBase = WidgetUi.clamp(heightDp * 0.043f, 9.5f, 15f);
             navBase = WidgetUi.clamp(heightDp * 0.05f, 10.5f, 18f);
         } else if (small) {
-            titleBase = WidgetUi.clamp(heightDp * 0.105f, 10.5f, 14f);
-            pillBase = WidgetUi.clamp(heightDp * 0.09f, 9f, 12f);
-            infoBase = WidgetUi.clamp(heightDp * 0.085f, 9f, 11.5f);
-            modeBase = WidgetUi.clamp(heightDp * 0.08f, 8f, 11f);
-            navBase = 10f;
+            titleBase = WidgetUi.clamp(heightDp * 0.13f, 10f, 12.5f);
+            pillBase = WidgetUi.clamp(heightDp * 0.105f, 8.5f, 10.5f);
+            infoBase = WidgetUi.clamp(heightDp * 0.105f, 9f, 11f);
+            modeBase = WidgetUi.clamp(heightDp * 0.105f, 8f, 9.5f);
+            navBase = WidgetUi.clamp(heightDp * 0.11f, 10f, 12f);
         } else {
             titleBase = WidgetUi.clamp(heightDp * 0.11f, 11f, 16f);
             pillBase = WidgetUi.clamp(heightDp * 0.09f, 9.5f, 14f);
@@ -344,12 +348,13 @@ public class BackgroundWidget extends AppWidgetProvider {
             navBase = WidgetUi.clamp(heightDp * 0.095f, 9.5f, 14f);
         }
 
-        float rightW = tall || small ? contentW : Math.max(40f, contentW * 0.54f - 12f);
+        float smallContentW = Math.max(40f, contentW - 8f);
+        float rightW = tall ? contentW
+                : small ? Math.max(50f, smallContentW * 0.64f)
+                : Math.max(40f, contentW * 0.54f - 12f);
         float pillSp = WidgetUi.fitTextSp(c, s.mode, pillBase,
                 Math.max(20f, rightW * 0.38f - 14f), 8f, true);
         float pillW = WidgetUi.measureDp(c, s.mode, pillSp, true) + 14f;
-        float titleSp = WidgetUi.fitTextSp(c, "护眼背景", titleBase,
-                Math.max(30f, rightW - pillW - 4f), 9f, true);
         float infoSp = WidgetUi.fitTextSp(c, s.info, infoBase,
                 Math.max(30f, rightW), 8.5f, false);
 
@@ -364,17 +369,28 @@ public class BackgroundWidget extends AppWidgetProvider {
         float navSp = 0f;
         float navPadH = 0f;
         float navPadV = 0f;
-        if (!small) {
+        float navW = 0f;
+        if (small) {
+            navSp = navBase;
+            navPadH = 4f;
+            navPadV = 1f;
+            navW = Math.max(14f,
+                    Math.max(WidgetUi.measureDp(c, "‹", navSp, true),
+                            WidgetUi.measureDp(c, "›", navSp, true)) + 2f * navPadH);
+        } else {
             navPadH = WidgetUi.clamp(widthDp * 0.018f, 4f, 10f);
             navSp = navBase;
-            float navW = Math.max(30f, (Math.max(40f, rightW) - 4f) / 2f - 2f * navPadH);
+            float navWMax = Math.max(30f, (Math.max(40f, rightW) - 4f) / 2f - 2f * navPadH);
             navSp = Math.min(navSp,
-                    WidgetUi.fitTextSp(c, "上一张", navSp, navW, 8f, true));
+                    WidgetUi.fitTextSp(c, "上一张", navSp, navWMax, 8f, true));
             navSp = Math.min(navSp,
-                    WidgetUi.fitTextSp(c, "下一张", navSp, navW, 8f, true));
+                    WidgetUi.fitTextSp(c, "下一张", navSp, navWMax, 8f, true));
             float targetH = WidgetUi.clamp(heightDp * 0.22f, 22f, 38f);
             navPadV = WidgetUi.clamp((targetH - navSp * 1.25f) / 2f, 2f, 10f);
         }
+        float titleReserve = small ? pillW + 2f * navW + 10f : pillW + 4f;
+        float titleSp = WidgetUi.fitTextSp(c, "护眼背景", titleBase,
+                Math.max(24f, rightW - titleReserve), 8.5f, true);
 
         v.setTextViewText(R.id.widget_title, "护眼背景");
         v.setTextColor(R.id.widget_title, p.title);
@@ -385,6 +401,7 @@ public class BackgroundWidget extends AppWidgetProvider {
         v.setTextViewText(R.id.bg_info, s.info);
         v.setTextColor(R.id.bg_info, p.body);
         v.setTextViewTextSize(R.id.bg_info, TypedValue.COMPLEX_UNIT_SP, infoSp);
+        v.setViewVisibility(R.id.bg_info, small ? View.GONE : View.VISIBLE);
 
         for (int i = 0; i < MODE_IDS.length; i++) {
             int id = MODE_IDS[i];
@@ -412,25 +429,23 @@ public class BackgroundWidget extends AppWidgetProvider {
             float infoLine = infoSp * 1.28f;
             float modeLine = modeSp * 1.25f + 2f * modePadV;
             float navLine = navSp * 1.25f + 2f * navPadV;
+            float navReserve = s.hasNeighbors ? navLine : 0f;
             stageW = contentW;
             stageH = Math.max(36f,
                     heightDp - 2f * vPad - headerLine - infoLine - modeLine
-                            - navLine - 17f);
+                            - navReserve - 17f);
         } else if (small) {
-            float headerLine = Math.max(titleSp * 1.25f, pillSp * 1.25f + 4f);
-            float infoLine = infoSp * 1.28f;
-            float modeLine = modeSp * 1.25f + 2f * modePadV;
-            stageW = contentW;
-            stageH = Math.max(24f,
-                    heightDp - 2f * vPad - headerLine - infoLine - modeLine - 9f);
+            stageW = Math.max(24f, smallContentW * 0.36f);
+            stageH = Math.max(18f, heightDp - 2f * vPad);
         } else {
-            stageW = contentW * 0.46f;
+            // 右侧列带 12dp 左边距，LinearLayout 先扣除边距再按 0.46/0.54 权重分配宽度。
+            stageW = Math.max(20f, (contentW - 12f) * 0.46f);
             stageH = Math.max(28f, heightDp - 2f * vPad);
         }
 
         Bitmap centerBmp = null;
         if (s.useImage && s.centerFile != null) {
-            centerBmp = decodeRounded(c, s.centerFile, stageW, stageH, 180000);
+            centerBmp = decodeRounded(c, s.centerFile, stageW, stageH);
         }
         if (centerBmp != null) {
             v.setImageViewBitmap(R.id.bg_preview, centerBmp);
@@ -449,24 +464,24 @@ public class BackgroundWidget extends AppWidgetProvider {
                     TypedValue.COMPLEX_UNIT_SP, phSp);
         }
 
-        if (!small) {
-            boolean showNav = s.useImage && s.hasNeighbors && centerBmp != null;
-            v.setViewVisibility(R.id.bg_prev, showNav ? View.VISIBLE : View.GONE);
-            v.setViewVisibility(R.id.bg_next, showNav ? View.VISIBLE : View.GONE);
-            if (showNav) {
-                v.setTextViewText(R.id.bg_prev, "上一张");
-                v.setTextViewText(R.id.bg_next, "下一张");
-                v.setTextColor(R.id.bg_prev, p.title);
-                v.setTextColor(R.id.bg_next, p.title);
-                v.setTextViewTextSize(R.id.bg_prev, TypedValue.COMPLEX_UNIT_SP, navSp);
-                v.setTextViewTextSize(R.id.bg_next, TypedValue.COMPLEX_UNIT_SP, navSp);
-                WidgetUi.setPadding(c, v, R.id.bg_prev, navPadH, navPadV);
-                WidgetUi.setPadding(c, v, R.id.bg_next, navPadH, navPadV);
-                v.setOnClickPendingIntent(R.id.bg_prev,
-                        actionIntent(c, ACTION_PREV, 5201));
-                v.setOnClickPendingIntent(R.id.bg_next,
-                        actionIntent(c, ACTION_NEXT, 5202));
-            }
+        boolean showNav = s.useImage && s.hasNeighbors && centerBmp != null;
+        v.setViewVisibility(R.id.bg_prev, showNav ? View.VISIBLE : View.GONE);
+        v.setViewVisibility(R.id.bg_next, showNav ? View.VISIBLE : View.GONE);
+        if (showNav) {
+            v.setTextViewText(R.id.bg_prev, small ? "‹" : "上一张");
+            v.setTextViewText(R.id.bg_next, small ? "›" : "下一张");
+            v.setTextColor(R.id.bg_prev, p.title);
+            v.setTextColor(R.id.bg_next, p.title);
+            v.setTextViewTextSize(R.id.bg_prev, TypedValue.COMPLEX_UNIT_SP, navSp);
+            v.setTextViewTextSize(R.id.bg_next, TypedValue.COMPLEX_UNIT_SP, navSp);
+            WidgetUi.setPadding(c, v, R.id.bg_prev, navPadH, navPadV);
+            WidgetUi.setPadding(c, v, R.id.bg_next, navPadH, navPadV);
+            v.setContentDescription(R.id.bg_prev, "上一张");
+            v.setContentDescription(R.id.bg_next, "下一张");
+            v.setOnClickPendingIntent(R.id.bg_prev,
+                    actionIntent(c, ACTION_PREV, 5201));
+            v.setOnClickPendingIntent(R.id.bg_next,
+                    actionIntent(c, ACTION_NEXT, 5202));
         }
         v.setContentDescription(R.id.widget_root, s.desc);
         return v;
@@ -488,7 +503,7 @@ public class BackgroundWidget extends AppWidgetProvider {
     }
 
     private static Bitmap decodeRounded(Context context, File file,
-                                        float widthDp, float heightDp, int maxPixels) {
+                                        float widthDp, float heightDp) {
         if (file == null || widthDp <= 0f || heightDp <= 0f) return null;
         try {
             BitmapFactory.Options bounds = new BitmapFactory.Options();
@@ -518,12 +533,12 @@ public class BackgroundWidget extends AppWidgetProvider {
             float fit = Math.min(stageW / visibleW, stageH / visibleH);
             float targetW = Math.max(1f, visibleW * fit);
             float targetH = Math.max(1f, visibleH * fit);
-            float cap = Math.min(1f, 2048f / Math.max(targetW, targetH));
+            float cap = Math.min(1f, MAX_DECODE_SIDE / Math.max(targetW, targetH));
             targetW *= cap;
             targetH *= cap;
             double area = (double) targetW * targetH;
-            if (area > maxPixels) {
-                double sc = Math.sqrt(maxPixels / area);
+            if (area > MAX_DECODE_PIXELS) {
+                double sc = Math.sqrt(MAX_DECODE_PIXELS / area);
                 targetW *= sc;
                 targetH *= sc;
             }

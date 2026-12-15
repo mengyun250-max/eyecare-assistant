@@ -545,7 +545,12 @@ public class MainActivity extends Activity {
         try { EyecareWidget.requestUpdate(this); } catch (Throwable ignored) { }
         try { RhythmWidget.requestUpdate(this); } catch (Throwable ignored) { }
         try { BackgroundWidget.requestUpdate(this); } catch (Throwable ignored) { }
-        if (col != null && !firstResume) render();
+        if (col != null && !firstResume) {
+            // 组件或其它入口可能改过背景；回到页面时以配置里的当前背景为准，
+            // 不让上一轮轮播停留页覆盖刚同步过来的图片。
+            previewNearName = null;
+            render();
+        }
         firstResume = false;
         History.maybeClean(this);   // 服务没跑时也能在打开应用时补清一次
         Config cfg = Config.load(this, null);
@@ -5751,6 +5756,19 @@ public class MainActivity extends Activity {
     // 这里不再有"把 Config 整份保存"的入口，所以改一个属性不可能连带改别的。
     private void put(Object... kv) {
         Settings.put(this, kv);
+        boolean bgChanged = false;
+        for (int i = 0; kv != null && i + 1 < kv.length; i += 2) {
+            if ("bgCurrent".equals(kv[i]) || "breakBg".equals(kv[i])
+                    || "bgAuto".equals(kv[i]) || "bgIndex".equals(kv[i])) {
+                bgChanged = true;
+                break;
+            }
+        }
+        if (bgChanged) {
+            // 背景配置变了，下一次 render 应直接读配置，而不是沿用旧的轮播页码。
+            previewNearName = null;
+            try { BackgroundWidget.requestUpdate(this); } catch (Throwable ignored) { }
+        }
     }
 
     /** 编辑器：按元素写一个属性，suffix = X/Y/Scale/Rot/Alpha/Color/Font/Vert */

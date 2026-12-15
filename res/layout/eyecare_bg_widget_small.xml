@@ -4,52 +4,16 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg"
-    android:orientation="vertical"
-    android:paddingLeft="9dp"
-    android:paddingTop="8dp"
-    android:paddingRight="9dp"
-    android:paddingBottom="8dp">
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <TextView
-            android:id="@+id/widget_title"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:includeFontPadding="false"
-            android:letterSpacing="0.02"
-            android:singleLine="true"
-            android:text="护眼背景"
-            android:textSize="11sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/widget_pill"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginLeft="4dp"
-            android:background="@drawable/widget_pill"
-            android:includeFontPadding="false"
-            android:maxLines="1"
-            android:paddingLeft="6dp"
-            android:paddingTop="2dp"
-            android:paddingRight="6dp"
-            android:paddingBottom="2dp"
-            android:text="固定"
-            android:textSize="9sp"
-            android:textStyle="bold" />
-    </LinearLayout>
+    android:orientation="horizontal"
+    android:paddingLeft="8dp"
+    android:paddingTop="4dp"
+    android:paddingRight="8dp"
+    android:paddingBottom="4dp">
 
     <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_marginTop="3dp"
-        android:layout_weight="1">
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="0.36">
 
         <ImageView
             android:id="@+id/bg_preview"
@@ -65,73 +29,151 @@
             android:background="@drawable/widget_thumb_bg"
             android:gravity="center"
             android:maxLines="2"
-            android:padding="4dp"
+            android:padding="3dp"
             android:text="默认背景"
-            android:textSize="9.5sp" />
+            android:textSize="8.5sp" />
 
     </FrameLayout>
 
-    <TextView
-        android:id="@+id/bg_info"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="3dp"
-        android:includeFontPadding="false"
-        android:singleLine="true"
-        android:text="第 1 / 1 张"
-        android:textSize="9.5sp" />
-
     <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="3dp"
-        android:orientation="horizontal">
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_marginLeft="8dp"
+        android:layout_weight="0.64"
+        android:gravity="center_vertical"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/widget_title"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:includeFontPadding="false"
+                android:letterSpacing="0.02"
+                android:singleLine="true"
+                android:text="护眼背景"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_pill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="3dp"
+                android:background="@drawable/widget_pill"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:paddingLeft="5dp"
+                android:paddingTop="1dp"
+                android:paddingRight="5dp"
+                android:paddingBottom="1dp"
+                android:text="固定"
+                android:textSize="8.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/bg_prev"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="3dp"
+                android:background="@drawable/widget_chip"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:paddingLeft="4dp"
+                android:paddingTop="1dp"
+                android:paddingRight="4dp"
+                android:paddingBottom="1dp"
+                android:singleLine="true"
+                android:text="‹"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/bg_next"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="2dp"
+                android:background="@drawable/widget_chip"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:paddingLeft="4dp"
+                android:paddingTop="1dp"
+                android:paddingRight="4dp"
+                android:paddingBottom="1dp"
+                android:singleLine="true"
+                android:text="›"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+        </LinearLayout>
 
         <TextView
-            android:id="@+id/bg_mode_fixed"
-            android:layout_width="0dp"
+            android:id="@+id/bg_info"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:background="@drawable/widget_chip"
-            android:gravity="center"
             android:includeFontPadding="false"
-            android:paddingTop="2dp"
-            android:paddingBottom="2dp"
             android:singleLine="true"
-            android:text="固定"
-            android:textSize="8.5sp"
-            android:textStyle="bold" />
+            android:text="第 1 / 1 张"
+            android:textSize="9sp"
+            android:visibility="gone" />
 
-        <TextView
-            android:id="@+id/bg_mode_seq"
-            android:layout_width="0dp"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginLeft="3dp"
-            android:layout_weight="1"
-            android:background="@drawable/widget_chip"
-            android:gravity="center"
-            android:includeFontPadding="false"
-            android:paddingTop="2dp"
-            android:paddingBottom="2dp"
-            android:singleLine="true"
-            android:text="顺序"
-            android:textSize="8.5sp"
-            android:textStyle="bold" />
+            android:layout_marginTop="2dp"
+            android:orientation="horizontal">
 
-        <TextView
-            android:id="@+id/bg_mode_random"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginLeft="3dp"
-            android:layout_weight="1"
-            android:background="@drawable/widget_chip"
-            android:gravity="center"
-            android:includeFontPadding="false"
-            android:paddingTop="2dp"
-            android:paddingBottom="2dp"
-            android:singleLine="true"
-            android:text="随机"
-            android:textSize="8.5sp"
-            android:textStyle="bold" />
+            <TextView
+                android:id="@+id/bg_mode_fixed"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="@drawable/widget_chip"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:paddingTop="1dp"
+                android:paddingBottom="1dp"
+                android:singleLine="true"
+                android:text="固定"
+                android:textSize="8sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/bg_mode_seq"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="2dp"
+                android:layout_weight="1"
+                android:background="@drawable/widget_chip"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:paddingTop="1dp"
+                android:paddingBottom="1dp"
+                android:singleLine="true"
+                android:text="顺序"
+                android:textSize="8sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/bg_mode_random"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="2dp"
+                android:layout_weight="1"
+                android:background="@drawable/widget_chip"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:paddingTop="1dp"
+                android:paddingBottom="1dp"
+                android:singleLine="true"
+                android:text="随机"
+                android:textSize="8sp"
+                android:textStyle="bold" />
+        </LinearLayout>
     </LinearLayout>
 </LinearLayout>
