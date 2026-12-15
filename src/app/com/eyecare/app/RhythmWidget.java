@@ -358,16 +358,19 @@ public class RhythmWidget extends AppWidgetProvider {
         }
         float bodyAvail = heightDp - 2f * vPad - headerLine - 10f;
         float rowH = Math.max(24f, bodyAvail / 2.65f);
-        float valAvail = Math.max(20f, contentW - 50f);
+        float btnSp = WidgetUi.clamp(rowH * 0.24f, 10f, 42f);
+        float btnPadH = WidgetUi.clamp(rowH * 0.10f, 4f, 14f);
+        float btnPadV = WidgetUi.clamp(rowH * 0.07f, 3f, 10f);
+        float btnW = Math.max(WidgetUi.measureDp(c, "−", btnSp, true),
+                WidgetUi.measureDp(c, "+", btnSp, true)) + 2f * btnPadH;
+        float pairW = 2f * btnW + 4f + 6f;
+        float valAvail = Math.max(20f, contentW - pairW - 2f);
         float labelSp = WidgetUi.clamp(rowH * 0.18f, 8.5f, 30f);
         labelSp = Math.min(labelSp,
                 WidgetUi.fitTextSp(c, "间隔", labelSp, valAvail, 8f, false));
         labelSp = Math.min(labelSp,
                 WidgetUi.fitTextSp(c, "休息", labelSp, valAvail, 8f, false));
         float valueSp = WidgetUi.clamp(rowH * 0.40f, 11f, 72f);
-        float btnSp = WidgetUi.clamp(rowH * 0.24f, 10f, 42f);
-        float btnPadH = 2f;
-        float btnPadV = 2f;
         valueSp = Math.min(valueSp,
                 WidgetUi.fitTextSp(c, intervalText, valueSp, valAvail, 9f, true));
         valueSp = Math.min(valueSp,

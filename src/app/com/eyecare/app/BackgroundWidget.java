@@ -22,7 +22,7 @@ import java.io.File;
 import java.util.List;
 
 /**
- * 提醒页背景小组件：三图轮播预览当前背景，可切换上一张/下一张及固定/顺序/随机模式。
+ * 提醒页背景小组件：单张高清背景预览，可切换上一张/下一张及固定/顺序/随机模式。
  * 只读取 BgStore 现有图片和 Config 字段，不调用 BgStore.pick（不推进顺序游标），不伪造预览；
  * 组件内的所有点击只做本组件的操作，不打开护眼助手。
  */
@@ -219,10 +219,6 @@ public class BackgroundWidget extends AppWidgetProvider {
         }
         s.centerFile = files.get(idx);
         s.hasNeighbors = n > 1;
-        if (s.hasNeighbors) {
-            s.prevFile = files.get((idx - 1 + n) % n);
-            s.nextFile = files.get((idx + 1) % n);
-        }
         s.placeholder = "无法预览";
         s.desc = "护眼背景。当前" + s.mode + "模式，" + s.info + "。";
         return s;
@@ -402,8 +398,6 @@ public class BackgroundWidget extends AppWidgetProvider {
         float gap = tall ? 4f : (small ? 2f : 3f);
         float stageW;
         float stageH;
-        float centerW;
-        float sideW;
         if (tall) {
             float headerLine = Math.max(titleSp * 1.25f, pillSp * 1.25f + 6f);
             float infoLine = infoSp * 1.28f;
@@ -413,9 +407,6 @@ public class BackgroundWidget extends AppWidgetProvider {
             stageH = Math.max(36f,
                     heightDp - 2f * vPad - headerLine - infoLine - modeLine
                             - navLine - 17f);
-            float innerW = Math.max(24f, stageW - 2f * gap);
-            centerW = innerW / 1.64f;
-            sideW = innerW * 0.32f / 1.64f;
         } else if (small) {
             float headerLine = Math.max(titleSp * 1.25f, pillSp * 1.25f + 4f);
             float infoLine = infoSp * 1.28f;
@@ -423,43 +414,19 @@ public class BackgroundWidget extends AppWidgetProvider {
             stageW = contentW;
             stageH = Math.max(24f,
                     heightDp - 2f * vPad - headerLine - infoLine - modeLine - 9f);
-            float innerW = Math.max(24f, stageW - 2f * gap);
-            centerW = innerW / 1.60f;
-            sideW = innerW * 0.30f / 1.60f;
         } else {
             stageW = contentW * 0.46f;
             stageH = Math.max(28f, heightDp - 2f * vPad);
-            float innerW = Math.max(20f, stageW - 2f * gap);
-            centerW = innerW / 1.68f;
-            sideW = innerW * 0.34f / 1.68f;
         }
 
         Bitmap centerBmp = null;
-        Bitmap prevBmp = null;
-        Bitmap nextBmp = null;
         if (s.useImage && s.centerFile != null) {
-            centerBmp = decodeRounded(c, s.centerFile, centerW, stageH, 80000);
-            if (centerBmp != null && s.hasNeighbors) {
-                prevBmp = decodeRounded(c, s.prevFile, sideW, stageH, 15000);
-                nextBmp = decodeRounded(c, s.nextFile, sideW, stageH, 15000);
-            }
+            centerBmp = decodeRounded(c, s.centerFile, stageW, stageH, 180000);
         }
         if (centerBmp != null) {
             v.setImageViewBitmap(R.id.bg_preview, centerBmp);
             v.setViewVisibility(R.id.bg_preview, View.VISIBLE);
             v.setViewVisibility(R.id.bg_placeholder, View.GONE);
-            if (prevBmp != null) {
-                v.setImageViewBitmap(R.id.bg_preview_prev, prevBmp);
-                v.setViewVisibility(R.id.bg_preview_prev, View.VISIBLE);
-            } else {
-                v.setViewVisibility(R.id.bg_preview_prev, View.GONE);
-            }
-            if (nextBmp != null) {
-                v.setImageViewBitmap(R.id.bg_preview_next, nextBmp);
-                v.setViewVisibility(R.id.bg_preview_next, View.VISIBLE);
-            } else {
-                v.setViewVisibility(R.id.bg_preview_next, View.GONE);
-            }
             if (s.hasNeighbors) {
                 v.setContentDescription(R.id.bg_preview_prev, "上一张背景");
                 v.setContentDescription(R.id.bg_preview_next, "下一张背景");
@@ -467,6 +434,11 @@ public class BackgroundWidget extends AppWidgetProvider {
                         actionIntent(c, ACTION_PREV, 5203));
                 v.setOnClickPendingIntent(R.id.bg_preview_next,
                         actionIntent(c, ACTION_NEXT, 5204));
+                v.setViewVisibility(R.id.bg_preview_prev, View.VISIBLE);
+                v.setViewVisibility(R.id.bg_preview_next, View.VISIBLE);
+            } else {
+                v.setViewVisibility(R.id.bg_preview_prev, View.GONE);
+                v.setViewVisibility(R.id.bg_preview_next, View.GONE);
             }
         } else {
             v.setViewVisibility(R.id.bg_preview, View.GONE);
@@ -526,8 +498,8 @@ public class BackgroundWidget extends AppWidgetProvider {
         if (file == null || widthDp <= 0f || heightDp <= 0f) return null;
         try {
             float density = context.getResources().getDisplayMetrics().density;
-            int targetW = Math.max(1, Math.min(480, Math.round(widthDp * density)));
-            int targetH = Math.max(1, Math.min(480, Math.round(heightDp * density)));
+            int targetW = Math.max(1, Math.min(2048, Math.round(widthDp * density)));
+            int targetH = Math.max(1, Math.min(2048, Math.round(heightDp * density)));
             if (targetW * targetH > maxPixels) {
                 double scale = Math.sqrt(maxPixels / (double) (targetW * targetH));
                 targetW = Math.max(1, (int) Math.round(targetW * scale));
@@ -544,7 +516,7 @@ public class BackgroundWidget extends AppWidgetProvider {
             }
             BitmapFactory.Options opts = new BitmapFactory.Options();
             opts.inSampleSize = sample;
-            opts.inPreferredConfig = Bitmap.Config.RGB_565;
+            opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
             Bitmap src = BitmapFactory.decodeFile(file.getAbsolutePath(), opts);
             if (src == null) return null;
             Bitmap out = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888);
@@ -576,9 +548,7 @@ public class BackgroundWidget extends AppWidgetProvider {
         String placeholder;
         String info;
         String desc;
-        File prevFile;
         File centerFile;
-        File nextFile;
         boolean empty;
         boolean useImage;
         boolean hasNeighbors;
