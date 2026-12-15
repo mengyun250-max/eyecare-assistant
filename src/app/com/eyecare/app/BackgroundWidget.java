@@ -12,8 +12,10 @@ import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.os.Bundle;
+import android.util.DisplayMetrics;
 import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
@@ -261,6 +263,13 @@ public class BackgroundWidget extends AppWidgetProvider {
         }
         int cur = previewIndex(cfg, files, n);
         int idx = next ? (cur + 1) % n : (cur - 1 + n) % n;
+        String auto = cfg == null || cfg.bgAuto == null ? "" : cfg.bgAuto;
+        if (MODE_SEQ.equals(auto)) {
+            // 顺序模式：保持顺序模式不变，只移动顺序游标；App 下一次休息会使用游标指向的这张图。
+            Settings.put(context, "breakBg", "img", "bgAuto", MODE_SEQ,
+                    "bgIndex", idx, "bgCurrent", files.get(idx).getName());
+            return;
+        }
         Settings.put(context, "breakBg", "img", "bgAuto", "",
                 "bgIndex", 0, "bgCurrent", files.get(idx).getName());
     }
@@ -427,23 +436,8 @@ public class BackgroundWidget extends AppWidgetProvider {
             v.setImageViewBitmap(R.id.bg_preview, centerBmp);
             v.setViewVisibility(R.id.bg_preview, View.VISIBLE);
             v.setViewVisibility(R.id.bg_placeholder, View.GONE);
-            if (s.hasNeighbors) {
-                v.setContentDescription(R.id.bg_preview_prev, "上一张背景");
-                v.setContentDescription(R.id.bg_preview_next, "下一张背景");
-                v.setOnClickPendingIntent(R.id.bg_preview_prev,
-                        actionIntent(c, ACTION_PREV, 5203));
-                v.setOnClickPendingIntent(R.id.bg_preview_next,
-                        actionIntent(c, ACTION_NEXT, 5204));
-                v.setViewVisibility(R.id.bg_preview_prev, View.VISIBLE);
-                v.setViewVisibility(R.id.bg_preview_next, View.VISIBLE);
-            } else {
-                v.setViewVisibility(R.id.bg_preview_prev, View.GONE);
-                v.setViewVisibility(R.id.bg_preview_next, View.GONE);
-            }
         } else {
             v.setViewVisibility(R.id.bg_preview, View.GONE);
-            v.setViewVisibility(R.id.bg_preview_prev, View.GONE);
-            v.setViewVisibility(R.id.bg_preview_next, View.GONE);
             v.setViewVisibility(R.id.bg_placeholder, View.VISIBLE);
             String placeholder = s.useImage ? "无法预览" : s.placeholder;
             v.setTextViewText(R.id.bg_placeholder, placeholder);
@@ -497,44 +491,79 @@ public class BackgroundWidget extends AppWidgetProvider {
                                         float widthDp, float heightDp, int maxPixels) {
         if (file == null || widthDp <= 0f || heightDp <= 0f) return null;
         try {
-            float density = context.getResources().getDisplayMetrics().density;
-            int targetW = Math.max(1, Math.min(2048, Math.round(widthDp * density)));
-            int targetH = Math.max(1, Math.min(2048, Math.round(heightDp * density)));
-            if (targetW * targetH > maxPixels) {
-                double scale = Math.sqrt(maxPixels / (double) (targetW * targetH));
-                targetW = Math.max(1, (int) Math.round(targetW * scale));
-                targetH = Math.max(1, (int) Math.round(targetH * scale));
-            }
             BitmapFactory.Options bounds = new BitmapFactory.Options();
             bounds.inJustDecodeBounds = true;
             BitmapFactory.decodeFile(file.getAbsolutePath(), bounds);
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
+            DisplayMetrics dm = context.getResources().getDisplayMetrics();
+            float density = dm.density;
+            int srcW = bounds.outWidth;
+            int srcH = bounds.outHeight;
+            int screenW = Math.max(1, dm.widthPixels);
+            int screenH = Math.max(1, dm.heightPixels);
+            // 普通图片完整显示，不裁剪；只对长于手机屏幕的高长图按屏幕比例中心兜底。
+            boolean longImage = srcH > screenH
+                    && (float) srcH / srcW > (float) screenH / screenW;
+            float visibleW = srcW;
+            float visibleH = srcH;
+            if (longImage) {
+                visibleH = srcW * (float) screenH / screenW;
+                if (visibleH >= srcH) {
+                    longImage = false;
+                    visibleH = srcH;
+                }
+            }
+            float stageW = Math.max(1f, widthDp * density);
+            float stageH = Math.max(1f, heightDp * density);
+            float fit = Math.min(stageW / visibleW, stageH / visibleH);
+            float targetW = Math.max(1f, visibleW * fit);
+            float targetH = Math.max(1f, visibleH * fit);
+            float cap = Math.min(1f, 2048f / Math.max(targetW, targetH));
+            targetW *= cap;
+            targetH *= cap;
+            double area = (double) targetW * targetH;
+            if (area > maxPixels) {
+                double sc = Math.sqrt(maxPixels / area);
+                targetW *= sc;
+                targetH *= sc;
+            }
+            int outW = Math.max(1, Math.round(targetW));
+            int outH = Math.max(1, Math.round(targetH));
             int sample = 1;
-            while (bounds.outWidth / (sample * 2) >= targetW
-                    && bounds.outHeight / (sample * 2) >= targetH) {
-                sample *= 2;
+            while (true) {
+                int next = sample * 2;
+                int dw = bounds.outWidth / next;
+                int dh = bounds.outHeight / next;
+                if (dw < 1 || dh < 1) break;
+                if (dw < outW) break;
+                double cropH = dh * (visibleH / (double) srcH);
+                if (cropH < outH) break;
+                sample = next;
             }
             BitmapFactory.Options opts = new BitmapFactory.Options();
             opts.inSampleSize = sample;
             opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
             Bitmap src = BitmapFactory.decodeFile(file.getAbsolutePath(), opts);
             if (src == null) return null;
-            Bitmap out = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888);
+            Bitmap out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888);
             Canvas canvas = new Canvas(out);
-            float radius = 12f * density;
+            float radius = Math.min(12f * density, Math.min(outW, outH) / 2f);
             Path clip = new Path();
-            clip.addRoundRect(new RectF(0f, 0f, targetW, targetH),
+            clip.addRoundRect(new RectF(0f, 0f, outW, outH),
                     radius, radius, Path.Direction.CW);
             canvas.clipPath(clip);
-            float scale = Math.max(targetW / (float) src.getWidth(),
-                    targetH / (float) src.getHeight());
-            float drawW = src.getWidth() * scale;
-            float drawH = src.getHeight() * scale;
-            float dx = (targetW - drawW) / 2f;
-            float dy = (targetH - drawH) / 2f;
             Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-            canvas.drawBitmap(src, null,
-                    new RectF(dx, dy, dx + drawW, dy + drawH), paint);
+            Rect srcRect = null;
+            if (longImage) {
+                float cropH = src.getWidth() * (float) screenH / screenW;
+                if (cropH < src.getHeight()) {
+                    int top = Math.round((src.getHeight() - cropH) / 2f);
+                    int bottom = Math.min(src.getHeight(), top + Math.round(cropH));
+                    srcRect = new Rect(0, top, src.getWidth(), bottom);
+                }
+            }
+            canvas.drawBitmap(src, srcRect,
+                    new Rect(0, 0, outW, outH), paint);
             src.recycle();
             return out;
         } catch (Throwable ignored) {

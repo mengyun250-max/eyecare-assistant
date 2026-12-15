@@ -293,44 +293,45 @@ def patch_manifest(data):
         for app in e["children"]:
             if app["tag"] != "application":
                 continue
-            names = []
-            for c in app["children"]:
-                if c["tag"] != "activity":
+            for inject in (".UsageActivity",):
+                names = []
+                for c in app["children"]:
+                    if c["tag"] != "activity":
+                        continue
+                    for a in c["attrs"]:
+                        if a["resid"] == NAME_RES and a["dtype"] == 0x03:
+                            names.append(strings[a["value"]])
+                if any(n.endswith(inject) or n == inject for n in names):
                     continue
-                for a in c["attrs"]:
-                    if a["resid"] == NAME_RES and a["dtype"] == 0x03:
-                        names.append(strings[a["value"]])
-            if any(n.endswith(".UsageActivity") or n == ".UsageActivity" for n in names):
-                continue
-            tpl = None
-            for c in app["children"]:
-                if c["tag"] != "activity":
+                tpl = None
+                for c in app["children"]:
+                    if c["tag"] != "activity":
+                        continue
+                    nm = None
+                    for a in c["attrs"]:
+                        if a["resid"] == NAME_RES and a["dtype"] == 0x03:
+                            nm = strings[a["value"]]
+                    if nm is not None and nm.endswith("MainActivity"):
+                        tpl = c
+                        break
+                if tpl is None:
                     continue
-                nm = None
-                for a in c["attrs"]:
-                    if a["resid"] == NAME_RES and a["dtype"] == 0x03:
-                        nm = strings[a["value"]]
-                if nm is not None and nm.endswith("MainActivity"):
-                    tpl = c
-                    break
-            if tpl is None:
-                continue
-            import copy as _copy
-            act = _copy.deepcopy(tpl)
-            act["children"] = []
-            strings.append(".UsageActivity")
-            nidx = len(strings) - 1
-            for a in act["attrs"]:
-                if a["resid"] == NAME_RES:
-                    a["dtype"] = 0x03
-                    a["value"] = nidx
-                    a["raw"] = None
-                elif a["resid"] == EXPORTED_RES:
-                    a["dtype"] = 0x12
-                    a["value"] = 0
-                    a["raw"] = None
-            app["children"].append(act)
-            changed.setdefault("activities", []).append(".UsageActivity")
+                import copy as _copy
+                act = _copy.deepcopy(tpl)
+                act["children"] = []
+                strings.append(inject)
+                nidx = len(strings) - 1
+                for a in act["attrs"]:
+                    if a["resid"] == NAME_RES:
+                        a["dtype"] = 0x03
+                        a["value"] = nidx
+                        a["raw"] = None
+                    elif a["resid"] == EXPORTED_RES:
+                        a["dtype"] = 0x12
+                        a["value"] = 0
+                        a["raw"] = None
+                app["children"].append(act)
+                changed.setdefault("activities", []).append(inject)
 
     root = [walk(e) for e in root if e is not None]
 

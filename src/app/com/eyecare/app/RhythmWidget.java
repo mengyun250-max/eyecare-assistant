@@ -308,24 +308,24 @@ public class RhythmWidget extends AppWidgetProvider {
         float clusterW = Math.max(30f, (contentW - 4f) / 2f);
         float labelSp = WidgetUi.fitTextSp(c, "间隔", 8.5f * scale, clusterW, 7f, false);
         labelSp = Math.min(labelSp, WidgetUi.fitTextSp(c, "休息", labelSp, clusterW, 7f, false));
-        float btnSp = 9.5f * scale;
-        float btnPadH = WidgetUi.clamp(4f * scale, 2.5f, 5f);
-        float btnPadV = WidgetUi.clamp(1.5f * scale, 1f, 3f);
-        float btnW = WidgetUi.measureDp(c, "−", btnSp, true) + 2f * btnPadH;
-        float valueAvail = Math.max(12f, clusterW - 2f * btnW - 4f);
-        float valueSp = 10.5f * scale;
+        float rowW = Math.max(20f, clusterW - 4f);
+        float btnW = Math.max(8f, rowW / 3.7f);
+        float valueW = Math.max(10f, rowW * 1.7f / 3.7f - 4f);
+        float rowH = Math.max(14f, heightDp - 2f * vPad - labelSp * 1.2f - 2f);
+        float btnSp = WidgetUi.clamp(Math.min(rowH * 0.55f, btnW * 0.72f), 9f, 34f);
+        float valueSp = WidgetUi.clamp(Math.min(rowH * 0.72f, 28f), 8.5f, 28f);
         valueSp = Math.min(valueSp,
-                WidgetUi.fitTextSp(c, intervalText, valueSp, valueAvail, 7f, true));
+                WidgetUi.fitTextSp(c, intervalText, valueSp, valueW, 7.5f, true));
         valueSp = Math.min(valueSp,
-                WidgetUi.fitTextSp(c, breakText, valueSp, valueAvail, 7f, true));
+                WidgetUi.fitTextSp(c, breakText, valueSp, valueW, 7.5f, true));
         bindStepper(c, v, p, R.id.rhythm_interval_label, R.id.rhythm_interval,
                 R.id.rhythm_interval_minus, R.id.rhythm_interval_plus,
                 "间隔", intervalText, FIELD_INTERVAL, labelSp, valueSp,
-                btnSp, btnPadH, btnPadV, "减少间隔", "增加间隔");
+                btnSp, "减少间隔", "增加间隔");
         bindStepper(c, v, p, R.id.rhythm_break_label, R.id.rhythm_break,
                 R.id.rhythm_break_minus, R.id.rhythm_break_plus,
                 "休息", breakText, FIELD_BREAK, labelSp, valueSp,
-                btnSp, btnPadH, btnPadV, "减少休息", "增加休息");
+                btnSp, "减少休息", "增加休息");
         return v;
     }
 
@@ -357,27 +357,24 @@ public class RhythmWidget extends AppWidgetProvider {
                     WidgetUi.fitTextSp(c, name, presetSp, presetW, 8f, true));
         }
         float bodyAvail = heightDp - 2f * vPad - headerLine - 10f;
-        float rowH = Math.max(24f, bodyAvail / 2.65f);
-        float btnSp = WidgetUi.clamp(rowH * 0.24f, 10f, 42f);
-        float btnPadH = WidgetUi.clamp(rowH * 0.10f, 4f, 14f);
-        float btnPadV = WidgetUi.clamp(rowH * 0.07f, 3f, 10f);
-        float btnW = Math.max(WidgetUi.measureDp(c, "−", btnSp, true),
-                WidgetUi.measureDp(c, "+", btnSp, true)) + 2f * btnPadH;
-        float pairW = 2f * btnW + 4f + 6f;
-        float valAvail = Math.max(20f, contentW - pairW - 2f);
-        float labelSp = WidgetUi.clamp(rowH * 0.18f, 8.5f, 30f);
+        float rowH = Math.max(20f, bodyAvail / 2.65f);
+        float rowW = Math.max(30f, contentW - 8f);
+        float btnW = Math.max(12f, rowW / 3.5f);
+        float valueW = Math.max(16f, rowW * 1.5f / 3.5f);
+        float btnSp = WidgetUi.clamp(Math.min(rowH * 0.42f, btnW * 0.62f), 11f, 42f);
+        float labelSp = WidgetUi.clamp(rowH * 0.16f, 9f, 24f);
         labelSp = Math.min(labelSp,
-                WidgetUi.fitTextSp(c, "间隔", labelSp, valAvail, 8f, false));
+                WidgetUi.fitTextSp(c, "间隔", labelSp, valueW, 8.5f, false));
         labelSp = Math.min(labelSp,
-                WidgetUi.fitTextSp(c, "休息", labelSp, valAvail, 8f, false));
-        float valueSp = WidgetUi.clamp(rowH * 0.40f, 11f, 72f);
+                WidgetUi.fitTextSp(c, "休息", labelSp, valueW, 8.5f, false));
+        float valueSp = WidgetUi.clamp(rowH * 0.36f, 11f, 60f);
         valueSp = Math.min(valueSp,
-                WidgetUi.fitTextSp(c, intervalText, valueSp, valAvail, 9f, true));
+                WidgetUi.fitTextSp(c, intervalText, valueSp, valueW, 9.5f, true));
         valueSp = Math.min(valueSp,
-                WidgetUi.fitTextSp(c, breakText, valueSp, valAvail, 9f, true));
+                WidgetUi.fitTextSp(c, breakText, valueSp, valueW, 9.5f, true));
         float need = labelSp * 1.22f + valueSp * 1.25f + 1f;
-        if (need > rowH * 0.94f && valueSp > 8f) {
-            float allowed = Math.max(5f, rowH * 0.94f - labelSp * 1.22f - 1f);
+        if (need > rowH * 0.92f && valueSp > 9f) {
+            float allowed = Math.max(5f, rowH * 0.92f - labelSp * 1.22f - 1f);
             valueSp = Math.min(valueSp, allowed / 1.25f);
         }
 
@@ -391,11 +388,11 @@ public class RhythmWidget extends AppWidgetProvider {
         bindStepper(c, v, p, R.id.rhythm_interval_label, R.id.rhythm_interval,
                 R.id.rhythm_interval_minus, R.id.rhythm_interval_plus,
                 "间隔", intervalText, FIELD_INTERVAL, labelSp, valueSp,
-                btnSp, btnPadH, btnPadV, "减少间隔", "增加间隔");
+                btnSp, "减少间隔", "增加间隔");
         bindStepper(c, v, p, R.id.rhythm_break_label, R.id.rhythm_break,
                 R.id.rhythm_break_minus, R.id.rhythm_break_plus,
                 "休息", breakText, FIELD_BREAK, labelSp, valueSp,
-                btnSp, btnPadH, btnPadV, "减少休息", "增加休息");
+                btnSp, "减少休息", "增加休息");
 
         for (int i = 0; i < PRESET_NAMES.length; i++) {
             int id = PRESET_IDS[i];
@@ -415,7 +412,6 @@ public class RhythmWidget extends AppWidgetProvider {
                                     int labelId, int valueId, int minusId, int plusId,
                                     String label, String value, String field,
                                     float labelSp, float valueSp, float btnSp,
-                                    float btnPadH, float btnPadV,
                                     String minusDesc, String plusDesc) {
         v.setTextViewText(labelId, label);
         v.setTextColor(labelId, p.body);
@@ -426,13 +422,11 @@ public class RhythmWidget extends AppWidgetProvider {
 
         v.setTextViewTextSize(minusId, TypedValue.COMPLEX_UNIT_SP, btnSp);
         v.setTextColor(minusId, p.accent);
-        WidgetUi.setPadding(c, v, minusId, btnPadH, btnPadV);
         v.setContentDescription(minusId, minusDesc);
         v.setOnClickPendingIntent(minusId, stepIntent(c, field, -1, 5110, minusDesc));
 
         v.setTextViewTextSize(plusId, TypedValue.COMPLEX_UNIT_SP, btnSp);
         v.setTextColor(plusId, p.accent);
-        WidgetUi.setPadding(c, v, plusId, btnPadH, btnPadV);
         v.setContentDescription(plusId, plusDesc);
         v.setOnClickPendingIntent(plusId, stepIntent(c, field, 1, 5112, plusDesc));
     }
