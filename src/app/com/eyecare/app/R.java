@@ -20,7 +20,9 @@ public final class R {
         public static final int ic_volume = 0x7f01000d;
         public static final int ic_warning = 0x7f01000e;
         public static final int widget_bg = 0x7f01000f;
-        public static final int widget_progress = 0x7f010010;
+        public static final int widget_pill = 0x7f010011;
+        public static final int widget_bar_green = 0x7f010013;
+        public static final int widget_eye = 0x7f010014;
     }
 
     public static final class string {
@@ -46,11 +48,12 @@ public final class R {
     public static final class id {
         public static final int widget_root = 0x7f060000;
         public static final int widget_title = 0x7f060001;
-        public static final int widget_refresh = 0x7f060002;
+        public static final int widget_pill = 0x7f060002;
         public static final int widget_label = 0x7f060003;
         public static final int widget_value = 0x7f060004;
-        public static final int widget_sub = 0x7f060005;
-        public static final int widget_progress = 0x7f060006;
         public static final int widget_status = 0x7f060007;
+        public static final int widget_break = 0x7f060008;
+        public static final int widget_break_label = 0x7f06000a;
+        public static final int widget_countdown = 0x7f06000b;
     }
 }

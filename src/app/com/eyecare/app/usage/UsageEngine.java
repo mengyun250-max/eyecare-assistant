@@ -119,7 +119,7 @@ public final class UsageEngine {
         public final int skipped;
         /** 今天所有记录 breakSec 之和（秒）。 */
         public final long breakSec;
-        /** 完成率百分比：completed / (total - skipped)，四舍五入。 */
+        /** 达标率百分比：(completed - early) / (total - skipped)，四舍五入。 */
         public final int ratePercent;
 
         public BreakStats(int total, int completed, int early, int skipped,
@@ -1047,7 +1047,8 @@ public final class UsageEngine {
             }
         }
         int base = total - skipped;
-        int rate = base > 0 ? (int) Math.round(completed * 100.0 / base) : 0;
+        int full = Math.max(0, completed - early);
+        int rate = base > 0 ? (int) Math.round(full * 100.0 / base) : 0;
         return new BreakStats(total, completed, early, skipped, breakSec, rate);
     }
 

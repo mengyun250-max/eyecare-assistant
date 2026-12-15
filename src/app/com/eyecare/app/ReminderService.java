@@ -322,6 +322,7 @@ public class ReminderService extends android.app.Service {
         com.eyecare.app.Settings.put(this, "nextAt", java.lang.Long.valueOf(jCurrentTimeMillis));
         com.eyecare.app.Scheduler.schedule(this, jCurrentTimeMillis);
         updateNoti(configLoad);
+        refreshWidget();
     }
 
     /* JADX INFO: Access modifiers changed from: private */
@@ -464,6 +465,13 @@ public class ReminderService extends android.app.Service {
         this.h.postDelayed(this.loop, 2000L);
     }
 
+    private void refreshWidget() {
+        try {
+            com.eyecare.app.EyecareWidget.requestUpdate(this);
+        } catch (java.lang.Throwable ignored) {
+        }
+    }
+
     private boolean showNow(com.eyecare.app.Config configLoad, String strResolve, long jCurrentTimeMillis) {
         if (!com.eyecare.app.Overlay.get().show(this, configLoad, new com.eyecare.app.Overlay.Callback() { // from class: com.eyecare.app.ReminderService.2
             @Override // com.eyecare.app.Overlay.Callback
@@ -484,6 +492,7 @@ public class ReminderService extends android.app.Service {
                 com.eyecare.app.Scheduler.schedule(com.eyecare.app.ReminderService.this, jMax);
                 com.eyecare.app.ReminderService reminderService = com.eyecare.app.ReminderService.this;
                 reminderService.updateNoti(com.eyecare.app.Config.load(reminderService, null));
+                com.eyecare.app.ReminderService.this.refreshWidget();
                 if (com.eyecare.app.ReminderService.this.loopPosted) {
                     return;
                 }
@@ -536,6 +545,7 @@ public class ReminderService extends android.app.Service {
         if (com.eyecare.app.Overlay.get().isShowing()) {
             com.eyecare.app.Settings.put(this, "intervalSec", java.lang.Integer.valueOf(iMax2), "interval", java.lang.Integer.valueOf(java.lang.Math.max(1, iMax2 / 60)));
             updateNoti(com.eyecare.app.Config.load(this, null));
+            refreshWidget();
             return;
         }
         long jCurrentTimeMillis = java.lang.System.currentTimeMillis();
@@ -543,6 +553,7 @@ public class ReminderService extends android.app.Service {
         com.eyecare.app.Settings.put(this, "intervalSec", java.lang.Integer.valueOf(iMax2), "interval", java.lang.Integer.valueOf(java.lang.Math.max(1, iMax2 / 60)), "nextAt", java.lang.Long.valueOf(jMax));
         com.eyecare.app.Scheduler.schedule(this, jMax);
         updateNoti(com.eyecare.app.Config.load(this, null));
+        refreshWidget();
         android.util.Log.i(TAG, "interval " + iMax + " -> " + iMax2 + " next in " + ((jMax - jCurrentTimeMillis) / 1000) + "s");
     }
 
@@ -555,6 +566,7 @@ public class ReminderService extends android.app.Service {
         com.eyecare.app.Settings.put(this, "lastTick", java.lang.Long.valueOf(jCurrentTimeMillis), "nextAt", java.lang.Long.valueOf(jMax));
         com.eyecare.app.Scheduler.schedule(this, jMax);
         updateNoti(config);
+        refreshWidget();
     }
 
     private void recordSkip(com.eyecare.app.Config config, java.lang.String str, java.lang.String str2) {
