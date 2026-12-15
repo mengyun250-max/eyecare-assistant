@@ -51,6 +51,14 @@ final class WidgetUi {
         views.setViewPadding(R.id.widget_root, h, v, h, v);
     }
 
+    static void setPadding(Context context, RemoteViews views, int viewId,
+                           float hPadDp, float vPadDp) {
+        float density = context.getResources().getDisplayMetrics().density;
+        int h = Math.round(hPadDp * density);
+        int v = Math.round(vPadDp * density);
+        views.setViewPadding(viewId, h, v, h, v);
+    }
+
     static PendingIntent openMain(Context context, int requestCode) {
         Intent intent = new Intent(context, MainActivity.class);
         intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK

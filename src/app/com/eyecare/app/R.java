@@ -57,6 +57,7 @@ public final class R {
         public static final int eyecare_bg_widget = 0x7f050005;
         public static final int eyecare_bg_widget_small = 0x7f050006;
         public static final int eyecare_rhythm_widget_tall = 0x7f050007;
+        public static final int eyecare_bg_widget_tall = 0x7f050008;
     }
 
     public static final class id {
@@ -82,5 +83,14 @@ public final class R {
         public static final int bg_info = 0x7f060016;
         public static final int bg_prev = 0x7f060017;
         public static final int bg_next = 0x7f060018;
+        public static final int rhythm_interval_minus = 0x7f060019;
+        public static final int rhythm_interval_plus = 0x7f06001a;
+        public static final int rhythm_break_minus = 0x7f06001b;
+        public static final int rhythm_break_plus = 0x7f06001c;
+        public static final int bg_preview_prev = 0x7f06001d;
+        public static final int bg_preview_next = 0x7f06001e;
+        public static final int bg_mode_fixed = 0x7f06001f;
+        public static final int bg_mode_seq = 0x7f060020;
+        public static final int bg_mode_random = 0x7f060021;
     }
 }

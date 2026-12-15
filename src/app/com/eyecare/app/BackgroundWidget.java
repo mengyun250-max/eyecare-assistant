@@ -22,13 +22,25 @@ import java.io.File;
 import java.util.List;
 
 /**
- * 提醒页背景小组件：展示当前背景或切换方式，并可直接切上一张/下一张。
- * 只读取 BgStore 现有图片和 Config 字段，不调用 BgStore.pick（不推进顺序游标），不伪造预览。
+ * 提醒页背景小组件：三图轮播预览当前背景，可切换上一张/下一张及固定/顺序/随机模式。
+ * 只读取 BgStore 现有图片和 Config 字段，不调用 BgStore.pick（不推进顺序游标），不伪造预览；
+ * 组件内的所有点击只做本组件的操作，不打开护眼助手。
  */
 public class BackgroundWidget extends AppWidgetProvider {
     static final String ACTION_PREV = "com.eyecare.app.action.BG_PREV";
     static final String ACTION_NEXT = "com.eyecare.app.action.BG_NEXT";
-    private static final float SMALL_BREAKPOINT_DP = 200f;
+    static final String ACTION_MODE = "com.eyecare.app.action.BG_MODE";
+    static final String EXTRA_MODE = "mode";
+    private static final String MODE_FIXED = "";
+    private static final String MODE_SEQ = "seq";
+    private static final String MODE_RANDOM = "random";
+    private static final String[] MODE_KEYS = {MODE_FIXED, MODE_SEQ, MODE_RANDOM};
+    private static final String[] MODE_LABELS = {"固定", "顺序", "随机"};
+    private static final int[] MODE_IDS = {
+            R.id.bg_mode_fixed,
+            R.id.bg_mode_seq,
+            R.id.bg_mode_random
+    };
 
     @Override
     public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
@@ -48,28 +60,58 @@ public class BackgroundWidget extends AppWidgetProvider {
         final String action = intent == null ? null : intent.getAction();
         if (ACTION_PREV.equals(action) || ACTION_NEXT.equals(action)) {
             final boolean next = ACTION_NEXT.equals(action);
-            final BroadcastReceiver.PendingResult result = goAsync();
             final Context app = context.getApplicationContext();
-            new Thread(new Runnable() {
+            final BroadcastReceiver.PendingResult result = goAsync();
+            runBg("bg-widget-action", app, result, new Runnable() {
                 @Override
                 public void run() {
-                    try {
-                        switchImage(app, next);
-                        updateAll(app);
-                    } catch (Throwable ignored) {
-                    } finally {
-                        if (result != null) {
-                            try {
-                                result.finish();
-                            } catch (Throwable ignored) {
-                            }
-                        }
-                    }
+                    switchImage(app, next);
+                    updateAll(app);
                 }
-            }, "bg-widget-action").start();
+            });
+            return;
+        }
+        if (ACTION_MODE.equals(action)) {
+            final String mode = intent.getStringExtra(EXTRA_MODE);
+            if (!isValidMode(mode)) return;
+            final Context app = context.getApplicationContext();
+            final BroadcastReceiver.PendingResult result = goAsync();
+            runBg("bg-widget-mode", app, result, new Runnable() {
+                @Override
+                public void run() {
+                    updateMode(app, mode);
+                    updateAll(app);
+                }
+            });
             return;
         }
         super.onReceive(context, intent);
+    }
+
+    private static boolean isValidMode(String mode) {
+        if (mode == null) return false;
+        return MODE_FIXED.equals(mode) || MODE_SEQ.equals(mode) || MODE_RANDOM.equals(mode);
+    }
+
+    private static void runBg(String name, final Context app,
+                              final BroadcastReceiver.PendingResult result,
+                              final Runnable work) {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    work.run();
+                } catch (Throwable ignored) {
+                } finally {
+                    if (result != null) {
+                        try {
+                            result.finish();
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                }
+            }
+        }, name).start();
     }
 
     /** 立即后台刷新全部背景组件。 */
@@ -88,22 +130,12 @@ public class BackgroundWidget extends AppWidgetProvider {
     private static void startUpdate(Context context, String name,
                                     final BroadcastReceiver.PendingResult result) {
         final Context app = context.getApplicationContext();
-        new Thread(new Runnable() {
+        runBg(name, app, result, new Runnable() {
             @Override
             public void run() {
-                try {
-                    updateAll(app);
-                } catch (Throwable ignored) {
-                } finally {
-                    if (result != null) {
-                        try {
-                            result.finish();
-                        } catch (Throwable ignored) {
-                        }
-                    }
-                }
+                updateAll(app);
             }
-        }, name).start();
+        });
     }
 
     private static void updateAll(Context context) {
@@ -133,125 +165,210 @@ public class BackgroundWidget extends AppWidgetProvider {
     }
 
     private static Snapshot loadSnapshot(Context context) {
-        Config cfg = Config.load(context, null);
-        List<File> files = BgStore.list(context);
         Snapshot s = new Snapshot();
-        int n = files.size();
+        Config cfg = null;
+        try {
+            cfg = Config.load(context, null);
+        } catch (Throwable ignored) {
+        }
+        List<File> files = null;
+        try {
+            files = BgStore.list(context);
+        } catch (Throwable ignored) {
+        }
+        int n = files == null ? 0 : files.size();
         s.empty = n == 0;
-        String auto = cfg.bgAuto == null ? "" : cfg.bgAuto;
-        boolean useImg = "img".equals(cfg.breakBg);
-        if (n == 0) {
-            s.mode = "默认";
+        boolean useImg = !s.empty && cfg != null && "img".equals(cfg.breakBg);
+        if (s.empty) {
+            s.mode = "无";
+            s.modeKey = null;
             s.placeholder = "暂无背景图";
             s.info = "还没有背景图";
-        } else if (!useImg) {
+            s.desc = "护眼背景。还没有背景图。";
+            s.useImage = false;
+            return s;
+        }
+        if (!useImg) {
             s.mode = "默认";
+            s.modeKey = null;
             s.placeholder = "默认背景";
-            s.info = "使用默认背景";
-        } else if ("seq".equals(auto)) {
+            s.info = "未启用图片背景";
+            s.desc = "护眼背景。当前使用默认背景。";
+            s.useImage = false;
+            return s;
+        }
+        String auto = cfg.bgAuto == null ? "" : cfg.bgAuto;
+        int cur = indexOf(files, cfg.bgCurrent);
+        int idx;
+        s.useImage = true;
+        if (MODE_SEQ.equals(auto)) {
             s.mode = "顺序";
-            s.placeholder = "顺序切换";
-            s.info = "共 " + n + " 张 · 顺序切换";
-        } else if ("random".equals(auto)) {
+            s.modeKey = MODE_SEQ;
+            idx = Math.abs(cfg.bgIndex) % n;
+            s.info = "下一张 · 第 " + (idx + 1) + " / " + n + " 张";
+        } else if (MODE_RANDOM.equals(auto)) {
             s.mode = "随机";
-            s.placeholder = "随机切换";
-            s.info = "共 " + n + " 张 · 随机切换";
+            s.modeKey = MODE_RANDOM;
+            idx = cur >= 0 ? cur : 0;
+            s.info = "随机 · 共 " + n + " 张";
         } else {
             s.mode = "固定";
-            int idx = -1;
-            if (cfg.bgCurrent != null) {
-                for (int i = 0; i < n; i++) {
-                    if (files.get(i).getName().equals(cfg.bgCurrent)) {
-                        idx = i;
-                        break;
-                    }
-                }
-            }
-            if (idx < 0) idx = 0;
-            s.image = files.get(idx);
+            s.modeKey = MODE_FIXED;
+            idx = cur >= 0 ? cur : 0;
             s.info = "第 " + (idx + 1) + " / " + n + " 张";
         }
-        s.desc = "护眼背景。当前" + s.mode + "，" + s.info + "。点按打开护眼助手。";
+        s.centerFile = files.get(idx);
+        s.hasNeighbors = n > 1;
+        if (s.hasNeighbors) {
+            s.prevFile = files.get((idx - 1 + n) % n);
+            s.nextFile = files.get((idx + 1) % n);
+        }
+        s.placeholder = "无法预览";
+        s.desc = "护眼背景。当前" + s.mode + "模式，" + s.info + "。";
         return s;
     }
 
+    private static int indexOf(List<File> files, String name) {
+        if (name == null || files == null) return -1;
+        for (int i = 0; i < files.size(); i++) {
+            if (name.equals(files.get(i).getName())) return i;
+        }
+        return -1;
+    }
+
+    /**
+     * 当前预览对应的图片下标：固定随机取 bgCurrent，顺序取游标所指的下一张。
+     * 只读，不调用 BgStore.pick，不推进顺序游标。
+     */
+    private static int previewIndex(Config cfg, List<File> files, int n) {
+        if (files == null || n <= 0) return 0;
+        int cur = cfg == null ? -1 : indexOf(files, cfg.bgCurrent);
+        if (cfg == null || !"img".equals(cfg.breakBg)) return cur >= 0 ? cur : 0;
+        String auto = cfg.bgAuto == null ? "" : cfg.bgAuto;
+        if (MODE_SEQ.equals(auto)) return Math.abs(cfg.bgIndex) % n;
+        return cur >= 0 ? cur : 0;
+    }
+
     private static void switchImage(Context context, boolean next) {
-        List<File> files = BgStore.list(context);
+        List<File> files;
+        try {
+            files = BgStore.list(context);
+        } catch (Throwable ignored) {
+            return;
+        }
+        if (files == null || files.isEmpty()) return;
         int n = files.size();
-        if (n == 0) return;
-        Config cfg = Config.load(context, null);
-        int cur = -1;
-        if (cfg.bgCurrent != null) {
-            for (int i = 0; i < n; i++) {
-                if (files.get(i).getName().equals(cfg.bgCurrent)) {
-                    cur = i;
-                    break;
-                }
-            }
+        Config cfg = null;
+        try {
+            cfg = Config.load(context, null);
+        } catch (Throwable ignored) {
         }
-        int idx;
-        if (cur >= 0) {
-            idx = next ? (cur + 1) % n : (cur - 1 + n) % n;
-        } else {
-            String auto = cfg.bgAuto == null ? "" : cfg.bgAuto;
-            if ("seq".equals(auto)) {
-                int base = Math.abs(cfg.bgIndex) % n;
-                idx = next ? base : (base - 1 + n) % n;
-            } else {
-                idx = next ? 0 : n - 1;
-            }
-        }
+        int cur = previewIndex(cfg, files, n);
+        int idx = next ? (cur + 1) % n : (cur - 1 + n) % n;
         Settings.put(context, "breakBg", "img", "bgAuto", "",
-                "bgCurrent", files.get(idx).getName());
+                "bgIndex", 0, "bgCurrent", files.get(idx).getName());
+    }
+
+    private static void updateMode(Context context, String mode) {
+        List<File> files;
+        try {
+            files = BgStore.list(context);
+        } catch (Throwable ignored) {
+            return;
+        }
+        if (files == null || files.isEmpty()) return;
+        Config cfg = null;
+        try {
+            cfg = Config.load(context, null);
+        } catch (Throwable ignored) {
+        }
+        if (MODE_FIXED.equals(mode)) {
+            int idx = previewIndex(cfg, files, files.size());
+            Settings.put(context, "breakBg", "img", "bgAuto", "",
+                    "bgIndex", 0, "bgCurrent", files.get(idx).getName());
+        } else {
+            Settings.put(context, "breakBg", "img", "bgAuto", mode, "bgIndex", 0);
+        }
     }
 
     private static RemoteViews build(Context c, Snapshot s, WidgetUi.Palette p,
                                      float widthDp, float heightDp) {
-        boolean small = widthDp < SMALL_BREAKPOINT_DP;
-        RemoteViews v = new RemoteViews(c.getPackageName(),
-                small ? R.layout.eyecare_bg_widget_small : R.layout.eyecare_bg_widget);
-        float hPad = small ? 10f
-                : WidgetUi.clamp(10f + (widthDp - 250f) * 0.01f, 10f, 16f);
-        float vPad = heightDp < 120f ? 8f
-                : WidgetUi.clamp(9f + (heightDp - 110f) * 0.04f, 9f, 16f);
+        boolean tall = heightDp >= 160f;
+        boolean small = widthDp < 200f && !tall;
+        int layout = tall ? R.layout.eyecare_bg_widget_tall
+                : small ? R.layout.eyecare_bg_widget_small
+                : R.layout.eyecare_bg_widget;
+        RemoteViews v = new RemoteViews(c.getPackageName(), layout);
+        float hPad;
+        float vPad;
+        if (tall) {
+            hPad = WidgetUi.clamp(widthDp * 0.05f, 12f, 22f);
+            vPad = WidgetUi.clamp(heightDp * 0.04f, 10f, 22f);
+        } else if (small) {
+            hPad = WidgetUi.clamp(widthDp * 0.065f, 8f, 12f);
+            vPad = WidgetUi.clamp(heightDp * 0.065f, 6f, 10f);
+        } else {
+            hPad = WidgetUi.clamp(widthDp * 0.048f, 10f, 16f);
+            vPad = WidgetUi.clamp(heightDp * 0.07f, 8f, 14f);
+        }
         WidgetUi.setRootPadding(c, v, hPad, vPad);
         float contentW = Math.max(60f, widthDp - 2f * hPad);
 
-        float pillSp;
-        float pillW;
-        float titleSp;
-        float infoSp = 0f;
-        float buttonSp;
-        float placeholderSp;
-        if (small) {
-            pillSp = WidgetUi.fitTextSp(c, s.mode, 10f,
-                    Math.max(20f, contentW * 0.40f - 14f), 7.5f, true);
-            pillW = WidgetUi.measureDp(c, s.mode, pillSp, true) + 14f;
-            titleSp = WidgetUi.fitTextSp(c, "护眼背景", 12f,
-                    Math.max(30f, contentW - pillW - 4f), 9f, true);
-            float buttonW = Math.max(24f, (contentW - 4f) / 2f - 8f);
-            buttonSp = Math.min(
-                    WidgetUi.fitTextSp(c, "上一张", 10f, buttonW, 8f, true),
-                    WidgetUi.fitTextSp(c, "下一张", 10f, buttonW, 8f, true));
-            buttonSp = Math.min(buttonSp,
-                    WidgetUi.fitTextSp(c, "管理背景", 10f, contentW - 12f, 8f, true));
-            placeholderSp = WidgetUi.fitTextSp(c, "暂无背景图", 10.5f,
-                    Math.max(30f, contentW - 12f), 8.5f, false);
+        float titleBase;
+        float pillBase;
+        float infoBase;
+        float modeBase;
+        float navBase;
+        if (tall) {
+            titleBase = WidgetUi.clamp(heightDp * 0.06f, 13f, 22f);
+            pillBase = WidgetUi.clamp(heightDp * 0.05f, 11f, 18f);
+            infoBase = WidgetUi.clamp(heightDp * 0.044f, 10.5f, 16f);
+            modeBase = WidgetUi.clamp(heightDp * 0.043f, 9.5f, 15f);
+            navBase = WidgetUi.clamp(heightDp * 0.05f, 10.5f, 18f);
+        } else if (small) {
+            titleBase = WidgetUi.clamp(heightDp * 0.105f, 10.5f, 14f);
+            pillBase = WidgetUi.clamp(heightDp * 0.09f, 9f, 12f);
+            infoBase = WidgetUi.clamp(heightDp * 0.085f, 9f, 11.5f);
+            modeBase = WidgetUi.clamp(heightDp * 0.08f, 8f, 11f);
+            navBase = 10f;
         } else {
-            float rightW = Math.max(56f, contentW - 78f - 12f);
-            pillSp = WidgetUi.fitTextSp(c, s.mode, 10f,
-                    Math.max(20f, rightW * 0.36f), 8f, true);
-            pillW = WidgetUi.measureDp(c, s.mode, pillSp, true) + 16f;
-            titleSp = WidgetUi.fitTextSp(c, "护眼背景", 12.5f,
-                    Math.max(30f, rightW - pillW - 4f), 9f, true);
-            infoSp = WidgetUi.fitTextSp(c, s.info, 11f, rightW, 8.5f, false);
-            float buttonW = Math.max(24f, (rightW - 4f) / 2f - 8f);
-            buttonSp = Math.min(
-                    WidgetUi.fitTextSp(c, "上一张", 11f, buttonW, 8f, true),
-                    WidgetUi.fitTextSp(c, "下一张", 11f, buttonW, 8f, true));
-            buttonSp = Math.min(buttonSp,
-                    WidgetUi.fitTextSp(c, "管理背景", 11f, rightW - 12f, 8f, true));
-            placeholderSp = WidgetUi.fitTextSp(c, "暂无背景图", 11f, 64f, 9f, false);
+            titleBase = WidgetUi.clamp(heightDp * 0.11f, 11f, 16f);
+            pillBase = WidgetUi.clamp(heightDp * 0.09f, 9.5f, 14f);
+            infoBase = WidgetUi.clamp(heightDp * 0.095f, 10f, 14f);
+            modeBase = WidgetUi.clamp(heightDp * 0.085f, 8.5f, 12f);
+            navBase = WidgetUi.clamp(heightDp * 0.095f, 9.5f, 14f);
+        }
+
+        float rightW = tall || small ? contentW : Math.max(40f, contentW * 0.54f - 12f);
+        float pillSp = WidgetUi.fitTextSp(c, s.mode, pillBase,
+                Math.max(20f, rightW * 0.38f - 14f), 8f, true);
+        float pillW = WidgetUi.measureDp(c, s.mode, pillSp, true) + 14f;
+        float titleSp = WidgetUi.fitTextSp(c, "护眼背景", titleBase,
+                Math.max(30f, rightW - pillW - 4f), 9f, true);
+        float infoSp = WidgetUi.fitTextSp(c, s.info, infoBase,
+                Math.max(30f, rightW), 8.5f, false);
+
+        float modePadH = WidgetUi.clamp(widthDp * 0.012f, 2f, 6f);
+        float modePadV = WidgetUi.clamp(heightDp * 0.012f, 2f, 5f);
+        float chipW = Math.max(30f, (Math.max(40f, rightW) - 8f) / 3f - 2f * modePadH);
+        float modeSp = modeBase;
+        for (String label : MODE_LABELS) {
+            modeSp = Math.min(modeSp,
+                    WidgetUi.fitTextSp(c, label, modeSp, chipW, 7.5f, true));
+        }
+        float navSp = 0f;
+        float navPadH = 0f;
+        float navPadV = 0f;
+        if (!small) {
+            navPadH = WidgetUi.clamp(widthDp * 0.018f, 4f, 10f);
+            navSp = navBase;
+            float navW = Math.max(30f, (Math.max(40f, rightW) - 4f) / 2f - 2f * navPadH);
+            navSp = Math.min(navSp,
+                    WidgetUi.fitTextSp(c, "上一张", navSp, navW, 8f, true));
+            navSp = Math.min(navSp,
+                    WidgetUi.fitTextSp(c, "下一张", navSp, navW, 8f, true));
+            float targetH = WidgetUi.clamp(heightDp * 0.22f, 22f, 38f);
+            navPadV = WidgetUi.clamp((targetH - navSp * 1.25f) / 2f, 2f, 10f);
         }
 
         v.setTextViewText(R.id.widget_title, "护眼背景");
@@ -260,55 +377,131 @@ public class BackgroundWidget extends AppWidgetProvider {
         v.setTextViewText(R.id.widget_pill, s.mode);
         v.setTextColor(R.id.widget_pill, p.accent);
         v.setTextViewTextSize(R.id.widget_pill, TypedValue.COMPLEX_UNIT_SP, pillSp);
-        if (!small) {
-            v.setTextViewText(R.id.bg_info, s.info);
-            v.setTextColor(R.id.bg_info, p.body);
-            v.setTextViewTextSize(R.id.bg_info, TypedValue.COMPLEX_UNIT_SP, infoSp);
+        v.setTextViewText(R.id.bg_info, s.info);
+        v.setTextColor(R.id.bg_info, p.body);
+        v.setTextViewTextSize(R.id.bg_info, TypedValue.COMPLEX_UNIT_SP, infoSp);
+
+        for (int i = 0; i < MODE_IDS.length; i++) {
+            int id = MODE_IDS[i];
+            if (s.empty) {
+                v.setViewVisibility(id, View.GONE);
+                continue;
+            }
+            v.setViewVisibility(id, View.VISIBLE);
+            boolean selected = s.modeKey != null && s.modeKey.equals(MODE_KEYS[i]);
+            v.setTextViewText(id, MODE_LABELS[i]);
+            v.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, modeSp);
+            v.setTextColor(id, selected ? p.onAccent : p.body);
+            v.setInt(id, "setBackgroundResource",
+                    selected ? R.drawable.widget_chip_selected : R.drawable.widget_chip);
+            WidgetUi.setPadding(c, v, id, modePadH, modePadV);
+            v.setContentDescription(id, "切换为" + MODE_LABELS[i] + "模式");
+            v.setOnClickPendingIntent(id, modeIntent(c, MODE_KEYS[i], 5210 + i));
         }
 
-        float previewW;
-        float previewH;
-        if (small) {
-            previewW = Math.max(30f, contentW);
-            previewH = Math.max(24f, heightDp - 2f * vPad - 18f - 26f - 10f);
+        float gap = tall ? 4f : (small ? 2f : 3f);
+        float stageW;
+        float stageH;
+        float centerW;
+        float sideW;
+        if (tall) {
+            float headerLine = Math.max(titleSp * 1.25f, pillSp * 1.25f + 6f);
+            float infoLine = infoSp * 1.28f;
+            float modeLine = modeSp * 1.25f + 2f * modePadV;
+            float navLine = navSp * 1.25f + 2f * navPadV;
+            stageW = contentW;
+            stageH = Math.max(36f,
+                    heightDp - 2f * vPad - headerLine - infoLine - modeLine
+                            - navLine - 17f);
+            float innerW = Math.max(24f, stageW - 2f * gap);
+            centerW = innerW / 1.64f;
+            sideW = innerW * 0.32f / 1.64f;
+        } else if (small) {
+            float headerLine = Math.max(titleSp * 1.25f, pillSp * 1.25f + 4f);
+            float infoLine = infoSp * 1.28f;
+            float modeLine = modeSp * 1.25f + 2f * modePadV;
+            stageW = contentW;
+            stageH = Math.max(24f,
+                    heightDp - 2f * vPad - headerLine - infoLine - modeLine - 9f);
+            float innerW = Math.max(24f, stageW - 2f * gap);
+            centerW = innerW / 1.60f;
+            sideW = innerW * 0.30f / 1.60f;
         } else {
-            previewW = 78f;
-            previewH = Math.max(30f, heightDp - 2f * vPad);
+            stageW = contentW * 0.46f;
+            stageH = Math.max(28f, heightDp - 2f * vPad);
+            float innerW = Math.max(20f, stageW - 2f * gap);
+            centerW = innerW / 1.68f;
+            sideW = innerW * 0.34f / 1.68f;
         }
-        Bitmap bitmap = s.image == null ? null
-                : decodeRounded(c, s.image, previewW, previewH);
-        if (bitmap != null) {
-            v.setImageViewBitmap(R.id.bg_preview, bitmap);
+
+        Bitmap centerBmp = null;
+        Bitmap prevBmp = null;
+        Bitmap nextBmp = null;
+        if (s.useImage && s.centerFile != null) {
+            centerBmp = decodeRounded(c, s.centerFile, centerW, stageH, 80000);
+            if (centerBmp != null && s.hasNeighbors) {
+                prevBmp = decodeRounded(c, s.prevFile, sideW, stageH, 15000);
+                nextBmp = decodeRounded(c, s.nextFile, sideW, stageH, 15000);
+            }
+        }
+        if (centerBmp != null) {
+            v.setImageViewBitmap(R.id.bg_preview, centerBmp);
             v.setViewVisibility(R.id.bg_preview, View.VISIBLE);
             v.setViewVisibility(R.id.bg_placeholder, View.GONE);
+            if (prevBmp != null) {
+                v.setImageViewBitmap(R.id.bg_preview_prev, prevBmp);
+                v.setViewVisibility(R.id.bg_preview_prev, View.VISIBLE);
+            } else {
+                v.setViewVisibility(R.id.bg_preview_prev, View.GONE);
+            }
+            if (nextBmp != null) {
+                v.setImageViewBitmap(R.id.bg_preview_next, nextBmp);
+                v.setViewVisibility(R.id.bg_preview_next, View.VISIBLE);
+            } else {
+                v.setViewVisibility(R.id.bg_preview_next, View.GONE);
+            }
+            if (s.hasNeighbors) {
+                v.setContentDescription(R.id.bg_preview_prev, "上一张背景");
+                v.setContentDescription(R.id.bg_preview_next, "下一张背景");
+                v.setOnClickPendingIntent(R.id.bg_preview_prev,
+                        actionIntent(c, ACTION_PREV, 5203));
+                v.setOnClickPendingIntent(R.id.bg_preview_next,
+                        actionIntent(c, ACTION_NEXT, 5204));
+            }
         } else {
             v.setViewVisibility(R.id.bg_preview, View.GONE);
+            v.setViewVisibility(R.id.bg_preview_prev, View.GONE);
+            v.setViewVisibility(R.id.bg_preview_next, View.GONE);
             v.setViewVisibility(R.id.bg_placeholder, View.VISIBLE);
-            String ph = s.image != null ? "无法预览" : s.placeholder;
-            v.setTextViewText(R.id.bg_placeholder, ph);
+            String placeholder = s.useImage ? "无法预览" : s.placeholder;
+            v.setTextViewText(R.id.bg_placeholder, placeholder);
             v.setTextColor(R.id.bg_placeholder, p.body);
+            float phSp = WidgetUi.fitTextSp(c, placeholder,
+                    WidgetUi.clamp(heightDp * 0.095f, 9.5f, 16f),
+                    Math.max(30f, stageW - 10f), 8.5f, false);
             v.setTextViewTextSize(R.id.bg_placeholder,
-                    TypedValue.COMPLEX_UNIT_SP, placeholderSp);
+                    TypedValue.COMPLEX_UNIT_SP, phSp);
         }
 
-        if (s.empty) {
-            v.setTextViewText(R.id.bg_prev, "管理背景");
-            v.setTextColor(R.id.bg_prev, p.title);
-            v.setTextViewTextSize(R.id.bg_prev, TypedValue.COMPLEX_UNIT_SP, buttonSp);
-            v.setViewVisibility(R.id.bg_next, View.GONE);
-            v.setOnClickPendingIntent(R.id.bg_prev, WidgetUi.openMain(c, 3002));
-        } else {
-            v.setTextViewText(R.id.bg_prev, "上一张");
-            v.setTextViewText(R.id.bg_next, "下一张");
-            v.setTextColor(R.id.bg_prev, p.title);
-            v.setTextColor(R.id.bg_next, p.title);
-            v.setTextViewTextSize(R.id.bg_prev, TypedValue.COMPLEX_UNIT_SP, buttonSp);
-            v.setTextViewTextSize(R.id.bg_next, TypedValue.COMPLEX_UNIT_SP, buttonSp);
-            v.setViewVisibility(R.id.bg_next, View.VISIBLE);
-            v.setOnClickPendingIntent(R.id.bg_prev, actionIntent(c, ACTION_PREV, 5201));
-            v.setOnClickPendingIntent(R.id.bg_next, actionIntent(c, ACTION_NEXT, 5202));
+        if (!small) {
+            boolean showNav = s.useImage && s.hasNeighbors && centerBmp != null;
+            v.setViewVisibility(R.id.bg_prev, showNav ? View.VISIBLE : View.GONE);
+            v.setViewVisibility(R.id.bg_next, showNav ? View.VISIBLE : View.GONE);
+            if (showNav) {
+                v.setTextViewText(R.id.bg_prev, "上一张");
+                v.setTextViewText(R.id.bg_next, "下一张");
+                v.setTextColor(R.id.bg_prev, p.title);
+                v.setTextColor(R.id.bg_next, p.title);
+                v.setTextViewTextSize(R.id.bg_prev, TypedValue.COMPLEX_UNIT_SP, navSp);
+                v.setTextViewTextSize(R.id.bg_next, TypedValue.COMPLEX_UNIT_SP, navSp);
+                WidgetUi.setPadding(c, v, R.id.bg_prev, navPadH, navPadV);
+                WidgetUi.setPadding(c, v, R.id.bg_next, navPadH, navPadV);
+                v.setOnClickPendingIntent(R.id.bg_prev,
+                        actionIntent(c, ACTION_PREV, 5201));
+                v.setOnClickPendingIntent(R.id.bg_next,
+                        actionIntent(c, ACTION_NEXT, 5202));
+            }
         }
-        v.setOnClickPendingIntent(R.id.widget_root, WidgetUi.openMain(c, 3001));
         v.setContentDescription(R.id.widget_root, s.desc);
         return v;
     }
@@ -320,14 +513,21 @@ public class BackgroundWidget extends AppWidgetProvider {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
+    private static PendingIntent modeIntent(Context c, String mode, int requestCode) {
+        Intent intent = new Intent(c, BackgroundWidget.class);
+        intent.setAction(ACTION_MODE);
+        intent.putExtra(EXTRA_MODE, mode);
+        return PendingIntent.getBroadcast(c, requestCode, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
     private static Bitmap decodeRounded(Context context, File file,
-                                        float widthDp, float heightDp) {
+                                        float widthDp, float heightDp, int maxPixels) {
         if (file == null || widthDp <= 0f || heightDp <= 0f) return null;
         try {
             float density = context.getResources().getDisplayMetrics().density;
             int targetW = Math.max(1, Math.min(480, Math.round(widthDp * density)));
             int targetH = Math.max(1, Math.min(480, Math.round(heightDp * density)));
-            int maxPixels = 120000;
             if (targetW * targetH > maxPixels) {
                 double scale = Math.sqrt(maxPixels / (double) (targetW * targetH));
                 targetW = Math.max(1, (int) Math.round(targetW * scale));
@@ -372,10 +572,15 @@ public class BackgroundWidget extends AppWidgetProvider {
 
     private static final class Snapshot {
         String mode;
+        String modeKey;
         String placeholder;
         String info;
         String desc;
-        File image;
+        File prevFile;
+        File centerFile;
+        File nextFile;
         boolean empty;
+        boolean useImage;
+        boolean hasNeighbors;
     }
 }

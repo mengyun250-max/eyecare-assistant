@@ -267,9 +267,9 @@ public class EyecareWidget extends AppWidgetProvider {
                                          float widthDp, float heightDp) {
         RemoteViews views = new RemoteViews(context.getPackageName(),
                 R.layout.eyecare_widget_tall);
-        float hs = clamp(heightDp / 160f, 1f, 2f);
-        float hPad = clamp(widthDp * 0.055f, 12f, 20f);
-        float vPad = clamp(10f + (hs - 1f) * 5f, 10f, 22f);
+        float hs = clamp(heightDp / 160f, 1f, 4f);
+        float hPad = clamp(widthDp * 0.055f, 12f, 24f);
+        float vPad = clamp(heightDp * 0.055f, 10f, 28f);
         setRootPadding(context, views, hPad, vPad);
         float contentW = Math.max(80f, widthDp - 2f * hPad);
         boolean verbose = widthDp >= 236f;
@@ -286,20 +286,21 @@ public class EyecareWidget extends AppWidgetProvider {
         float labelSp = fitTextSp(context, "今日用眼", 12f * hs, contentW, 10f, false);
         float valueSp = fitTextSp(context, valueText, 34f * hs, contentW, 16f, true);
 
-        float colGap = 12f;
-        float colW = Math.max(40f, (contentW - colGap) / 2f - 11f);
+        float metricAvail = Math.max(40f, contentW - 14f);
         float metricLabelSp = 12f * hs;
         metricLabelSp = Math.min(metricLabelSp,
-                fitTextSp(context, "休息达标", metricLabelSp, colW, 9.5f, false));
+                fitTextSp(context, "休息达标", metricLabelSp, metricAvail, 9.5f, false));
         metricLabelSp = Math.min(metricLabelSp,
-                fitTextSp(context, "下次休息", metricLabelSp, colW, 9.5f, false));
+                fitTextSp(context, "下次休息", metricLabelSp, metricAvail, 9.5f, false));
+        metricLabelSp = Math.min(metricLabelSp,
+                fitTextSp(context, "提醒状态", metricLabelSp, metricAvail, 9.5f, false));
         float metricValueSp = 18f * hs;
         metricValueSp = Math.min(metricValueSp,
-                fitTextSp(context, s.breakRate, metricValueSp, colW, 11f, true));
+                fitTextSp(context, s.breakRate, metricValueSp, metricAvail, 11f, true));
         metricValueSp = Math.min(metricValueSp,
-                fitTextSp(context, "00:00", metricValueSp, colW, 11f, true));
+                fitTextSp(context, "00:00", metricValueSp, metricAvail, 11f, true));
         metricValueSp = Math.min(metricValueSp,
-                fitTextSp(context, s.status, metricValueSp, colW, 11f, true));
+                fitTextSp(context, s.status, metricValueSp, metricAvail, 11f, true));
 
         views.setTextViewText(R.id.widget_title, "护眼助手");
         views.setTextColor(R.id.widget_title, p.title);
@@ -325,9 +326,9 @@ public class EyecareWidget extends AppWidgetProvider {
                                                float widthDp, float heightDp) {
         RemoteViews views = new RemoteViews(context.getPackageName(),
                 R.layout.eyecare_widget_narrow_tall);
-        float hs = clamp(heightDp / 160f, 1f, 2f);
-        float hPad = clamp(widthDp * 0.06f, 10f, 14f);
-        float vPad = clamp(10f + (hs - 1f) * 5f, 10f, 22f);
+        float hs = clamp(heightDp / 160f, 1f, 4f);
+        float hPad = clamp(widthDp * 0.06f, 10f, 18f);
+        float vPad = clamp(heightDp * 0.055f, 10f, 26f);
         setRootPadding(context, views, hPad, vPad);
         float contentW = Math.max(70f, widthDp - 2f * hPad);
 
