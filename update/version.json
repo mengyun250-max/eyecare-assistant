@@ -1,13 +1,13 @@
 {
-  "code": 785,
-  "name": "2.13.363",
-  "size": 361814,
-  "sha256": "b7db3abad1a72013a3828668e8532e17e36bf8473decf3589784d5b54ff9c50e",
-  "notes": "· 用眼数据改为与历史记录同风格的模态框：圆角遮罩、固定标题栏，并适配横竖屏安全区\n· 用眼小时抽屉横屏收窄居中、四角圆角、修复圆角灰色溢出，并支持向下拖动关闭\n· 免打扰应用选择器横屏布局优化：搜索与标题同排、分类与批量操作合并、多列展示\n· 用眼数据应用排行显示全部应用，并显示真实应用总数\n· 用眼数据加载优化：移除无效对比查询，缓存图标、应用名、快照和可用天数，去掉骨架最短停留",
+  "code": 786,
+  "name": "2.13.364",
+  "size": 409327,
+  "sha256": "7558914cdf5a26ea33a98e18b92513ba2ab6c0da908cd1fa9c8bcc8e318960bd",
+  "notes": "· 新增护眼节奏与护眼背景桌面小组件：支持快捷切换节奏、固定 / 顺序 / 随机背景及上一张 / 下一张\n· 优化桌面小组件全尺寸自适应布局与可读性，补充双列 / 窄高排版，修复休息达标率与倒计时显示\n· 背景组件固定背景与主页同步，最小尺寸与节奏组件一致；按组件实际物理尺寸高清解码背景图\n· 移除背景图片点击查看，完成组件交互与细节优化",
   "apk": [
-    "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_785.apk",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_785.apk",
-    "https://cdn.jsdelivr.net/gh/mengyun250-max/eyecare-assistant@main/update/eye_care_usage_785.apk"
+    "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_786.apk",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_786.apk",
+    "https://cdn.jsdelivr.net/gh/mengyun250-max/eyecare-assistant@main/update/eye_care_usage_786.apk"
   ],
-  "url": "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_785.apk"
+  "url": "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_786.apk"
 }
