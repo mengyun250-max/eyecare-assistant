@@ -28,7 +28,7 @@ public class EyecareWidget extends AppWidgetProvider {
     private static final int TONE_BODY = 0;
     private static final int TONE_ACCENT = 1;
     private static final int TONE_WARN = 2;
-    private static final String COUNTDOWN_FORMAT = "下次休息 %s";
+    private static final String COUNTDOWN_FORMAT = "%s";
 
     @Override
     public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
@@ -149,11 +149,14 @@ public class EyecareWidget extends AppWidgetProvider {
                                    boolean small) {
         views.setTextViewText(R.id.widget_title, "护眼助手");
         views.setTextColor(R.id.widget_title, p.title);
-        views.setTextColor(R.id.widget_label, p.body);
-        views.setTextColor(R.id.widget_value, p.title);
         views.setTextViewText(R.id.widget_label, s.label);
+        views.setTextColor(R.id.widget_label, p.body);
         views.setTextViewText(R.id.widget_value, small ? s.valueSmall : s.valueWide);
-        views.setTextViewText(R.id.widget_status, small ? s.statusSmall : s.statusWide);
+        views.setTextColor(R.id.widget_value, p.title);
+        views.setTextViewText(R.id.widget_countdown_label,
+                s.hasCountdown ? "下次休息" : "提醒状态");
+        views.setTextColor(R.id.widget_countdown_label, p.body);
+        views.setTextViewText(R.id.widget_status, s.status);
         views.setTextColor(R.id.widget_status, toneColor(p, s.tone));
         if (s.hasCountdown) {
             views.setViewVisibility(R.id.widget_status, View.GONE);
@@ -233,17 +236,16 @@ public class EyecareWidget extends AppWidgetProvider {
         s.valueSmall = durationSmall(total);
         s.breakWide = hasBreak && breakBase > 0 ? breaks.ratePercent + "%" : "—";
         s.pillWide = "● 用眼中";
-        s.statusWide = "点按查看用眼详情";
-        s.statusSmall = "点按查看";
+        s.status = "—";
         s.tone = TONE_BODY;
+        String descStatus = "—";
 
         if (!available) {
             s.valueWide = "--";
             s.valueSmall = "--";
             s.breakWide = "—";
             s.pillWide = "● 未授权";
-            s.statusWide = "开启使用情况访问";
-            s.statusSmall = "需要授权";
+            s.status = "未授权";
             s.tone = TONE_WARN;
             s.desc = "护眼助手。需要开启使用情况访问。点按打开护眼助手。";
             return s;
@@ -251,18 +253,18 @@ public class EyecareWidget extends AppWidgetProvider {
 
         if (!enabled) {
             s.pillWide = "● 已暂停";
-            s.statusWide = "休息提醒已关闭";
-            s.statusSmall = "提醒已关闭";
+            s.status = "已暂停";
+            descStatus = "休息提醒已关闭";
             s.tone = TONE_BODY;
         } else if (quiet) {
             s.pillWide = "● 免打扰";
+            s.status = "免打扰";
             String end = "";
             try {
                 end = Util.hm(Config.quietEndAt(cfg, now));
             } catch (Throwable ignored) {
             }
-            s.statusWide = end == null || end.length() == 0 ? "免打扰中" : "免打扰至 " + end;
-            s.statusSmall = "免打扰中";
+            descStatus = end == null || end.length() == 0 ? "免打扰中" : "免打扰至 " + end;
             s.tone = TONE_BODY;
         } else {
             long nextAt = cfg == null ? 0L : cfg.nextAt;
@@ -270,13 +272,12 @@ public class EyecareWidget extends AppWidgetProvider {
                 s.hasCountdown = true;
                 s.countdownBase = SystemClock.elapsedRealtime() + (nextAt - now);
                 s.tone = TONE_ACCENT;
-                s.statusWide = "下次休息倒计时中";
-                s.statusSmall = "倒计时中";
+                descStatus = "下次休息倒计时进行中";
             } else if (nextAt > 0L) {
                 s.tone = TONE_WARN;
                 s.pillWide = "● 该休息";
-                s.statusWide = "该休息一下了";
-                s.statusSmall = "该休息了";
+                s.status = "该休息";
+                descStatus = "该休息一下了";
             } else {
                 s.tone = TONE_BODY;
             }
@@ -287,7 +288,7 @@ public class EyecareWidget extends AppWidgetProvider {
         if (hasBreak) {
             desc.append("，休息达标 ").append(s.breakWide);
         }
-        desc.append("。").append(s.hasCountdown ? "下次休息倒计时进行中" : s.statusWide)
+        desc.append("。").append(s.hasCountdown ? "下次休息倒计时进行中" : descStatus)
                 .append("。点按打开护眼助手。");
         s.desc = desc.toString();
         return s;
@@ -323,8 +324,7 @@ public class EyecareWidget extends AppWidgetProvider {
         String valueSmall;
         String breakWide;
         String pillWide;
-        String statusWide;
-        String statusSmall;
+        String status;
         String desc;
         boolean hasCountdown;
         long countdownBase;

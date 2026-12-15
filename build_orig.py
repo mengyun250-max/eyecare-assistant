@@ -25,6 +25,7 @@ WIDGET_RECEIVER = ".EyecareWidget"
 WIDGET_INFO_ID = 0x7f040001
 
 EXPORTED_RES = 0x01010010
+LABEL_RES = 0x01010001
 NAME_RES = 0x01010003
 CONFIG_CHANGES_RES = 0x0101001F
 FOREGROUND_SERVICE_TYPE_RES = 0x01010599
@@ -371,6 +372,7 @@ def patch_manifest(data):
             rec = dict(tag="receiver", ns=0xFFFFFFFF, attrs=[
                 mk_widget_attr(NAME_RES, "name", str_val=WIDGET_RECEIVER),
                 mk_widget_attr(EXPORTED_RES, "exported", int_val=0xFFFFFFFF, dtype=0x12),
+                mk_widget_attr(LABEL_RES, "label", str_val="护眼助手"),
             ], children=[
                 dict(tag="intent-filter", ns=0xFFFFFFFF, attrs=[], children=[
                     dict(tag="action", ns=0xFFFFFFFF, children=[], attrs=[

@@ -23,6 +23,7 @@ public final class R {
         public static final int widget_pill = 0x7f010011;
         public static final int widget_bar_green = 0x7f010013;
         public static final int widget_eye = 0x7f010014;
+        public static final int widget_bar_accent = 0x7f010015;
     }
 
     public static final class string {
@@ -55,5 +56,6 @@ public final class R {
         public static final int widget_break = 0x7f060008;
         public static final int widget_break_label = 0x7f06000a;
         public static final int widget_countdown = 0x7f06000b;
+        public static final int widget_countdown_label = 0x7f06000c;
     }
 }
