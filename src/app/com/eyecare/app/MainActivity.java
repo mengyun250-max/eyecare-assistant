@@ -543,6 +543,8 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         try { EyecareWidget.requestUpdate(this); } catch (Throwable ignored) { }
+        try { RhythmWidget.requestUpdate(this); } catch (Throwable ignored) { }
+        try { BackgroundWidget.requestUpdate(this); } catch (Throwable ignored) { }
         if (col != null && !firstResume) render();
         firstResume = false;
         History.maybeClean(this);   // 服务没跑时也能在打开应用时补清一次
@@ -914,6 +916,8 @@ public class MainActivity extends Activity {
     @Override protected void onPause() {
         super.onPause();
         try { EyecareWidget.requestUpdate(this); } catch (Throwable ignored) { }
+        try { RhythmWidget.requestUpdate(this); } catch (Throwable ignored) { }
+        try { BackgroundWidget.requestUpdate(this); } catch (Throwable ignored) { }
         uiH.removeCallbacks(uiTick);
     }
 

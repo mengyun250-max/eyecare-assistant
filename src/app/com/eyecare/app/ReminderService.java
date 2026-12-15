@@ -470,6 +470,10 @@ public class ReminderService extends android.app.Service {
             com.eyecare.app.EyecareWidget.requestUpdate(this);
         } catch (java.lang.Throwable ignored) {
         }
+        try {
+            com.eyecare.app.RhythmWidget.requestUpdate(this);
+        } catch (java.lang.Throwable ignored) {
+        }
     }
 
     private boolean showNow(com.eyecare.app.Config configLoad, String strResolve, long jCurrentTimeMillis) {

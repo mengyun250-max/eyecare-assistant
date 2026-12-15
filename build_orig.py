@@ -21,8 +21,12 @@ VERSION_CODE = 1
 VERSION_NAME = "1.0"
 NEW_PACKAGE = None   # 改包名（并存测试包用）
 NEW_LABEL = None     # 应用名改成字面量（并存时好区分）
-WIDGET_RECEIVER = ".EyecareWidget"
-WIDGET_INFO_ID = 0x7f040001
+# 桌面小组件：(receiver 类名, appwidget-provider 资源 id, 选择器里显示的标签)
+WIDGETS = [
+    (".EyecareWidget", 0x7f040001, "护眼助手"),
+    (".RhythmWidget", 0x7f040002, "护眼节奏"),
+    (".BackgroundWidget", 0x7f040003, "护眼背景"),
+]
 
 EXPORTED_RES = 0x01010010
 LABEL_RES = 0x01010001
@@ -163,8 +167,9 @@ def build_resources(outdir):
          "--stable-ids", ids_src, "--min-sdk-version", "26", "--target-sdk-version", "35",
          "--version-code", str(VERSION_CODE), "--version-name", VERSION_NAME, compiled])
     dump = run([aapt2, "dump", "resources", linked])
-    if ("resource 0x%08x" % WIDGET_INFO_ID) not in dump.stdout:
-        print("资源构建异常：缺少小组件配置资源"); sys.exit(1)
+    for _, info_id, label in WIDGETS:
+        if ("resource 0x%08x" % info_id) not in dump.stdout:
+            print("资源构建异常：缺少小组件配置资源 " + label); sys.exit(1)
     print("aapt2 ok ->", linked)
     return linked
 
@@ -337,16 +342,14 @@ def patch_manifest(data):
         for app in e["children"]:
             if app["tag"] != "application":
                 continue
-            has_widget = False
+            existing = set()
             for c in app["children"]:
                 if c["tag"] != "receiver":
                     continue
                 for a in c["attrs"]:
                     if (a["resid"] == NAME_RES and a["dtype"] == 0x03
-                            and strings[a["value"]] == WIDGET_RECEIVER):
-                        has_widget = True
-            if has_widget:
-                continue
+                            and 0 <= a["value"] < len(strings)):
+                        existing.add(strings[a["value"]])
             ns_idx = strings.index("http://schemas.android.com/apk/res/android")
 
             def mk_widget_attr(resid, name, str_val=None, int_val=None,
@@ -369,25 +372,28 @@ def patch_manifest(data):
                 return dict(ns=ns_idx, name=ni, rawname=name, resid=resid,
                             raw=None, dtype=dtype, value=vi)
 
-            rec = dict(tag="receiver", ns=0xFFFFFFFF, attrs=[
-                mk_widget_attr(NAME_RES, "name", str_val=WIDGET_RECEIVER),
-                mk_widget_attr(EXPORTED_RES, "exported", int_val=0xFFFFFFFF, dtype=0x12),
-                mk_widget_attr(LABEL_RES, "label", str_val="护眼助手"),
-            ], children=[
-                dict(tag="intent-filter", ns=0xFFFFFFFF, attrs=[], children=[
-                    dict(tag="action", ns=0xFFFFFFFF, children=[], attrs=[
-                        mk_widget_attr(NAME_RES, "name",
-                                       str_val="android.appwidget.action.APPWIDGET_UPDATE"),
+            for receiver, info_id, label in WIDGETS:
+                if receiver in existing:
+                    continue
+                rec = dict(tag="receiver", ns=0xFFFFFFFF, attrs=[
+                    mk_widget_attr(NAME_RES, "name", str_val=receiver),
+                    mk_widget_attr(EXPORTED_RES, "exported", int_val=0xFFFFFFFF, dtype=0x12),
+                    mk_widget_attr(LABEL_RES, "label", str_val=label),
+                ], children=[
+                    dict(tag="intent-filter", ns=0xFFFFFFFF, attrs=[], children=[
+                        dict(tag="action", ns=0xFFFFFFFF, children=[], attrs=[
+                            mk_widget_attr(NAME_RES, "name",
+                                           str_val="android.appwidget.action.APPWIDGET_UPDATE"),
+                        ]),
                     ]),
-                ]),
-                dict(tag="meta-data", ns=0xFFFFFFFF, attrs=[
-                    mk_widget_attr(NAME_RES, "name", str_val="android.appwidget.provider"),
-                    mk_widget_attr(0x01010025, "resource", ref_val=WIDGET_INFO_ID, dtype=0x01),
-                ], children=[]),
-            ])
-            rec["attrs"].sort(key=lambda a: a["resid"])
-            app["children"].append(rec)
-            changed.setdefault("widget", []).append(WIDGET_RECEIVER)
+                    dict(tag="meta-data", ns=0xFFFFFFFF, attrs=[
+                        mk_widget_attr(NAME_RES, "name", str_val="android.appwidget.provider"),
+                        mk_widget_attr(0x01010025, "resource", ref_val=info_id, dtype=0x01),
+                    ], children=[]),
+                ])
+                rec["attrs"].sort(key=lambda a: a["resid"])
+                app["children"].append(rec)
+                changed.setdefault("widget", []).append(receiver)
 
     for e in root:
         if e["tag"] == "manifest":

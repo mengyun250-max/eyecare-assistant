@@ -24,12 +24,17 @@ public final class R {
         public static final int widget_bar_green = 0x7f010013;
         public static final int widget_eye = 0x7f010014;
         public static final int widget_bar_accent = 0x7f010015;
+        public static final int widget_chip = 0x7f010016;
+        public static final int widget_chip_selected = 0x7f010017;
+        public static final int widget_thumb_bg = 0x7f010018;
     }
 
     public static final class string {
         public static final int a11y_desc = 0x7f020000;
         public static final int app_name = 0x7f020001;
         public static final int widget_description = 0x7f020002;
+        public static final int widget_rhythm_description = 0x7f020003;
+        public static final int widget_bg_description = 0x7f020004;
     }
 
     public static final class style {
@@ -39,6 +44,8 @@ public final class R {
     public static final class xml {
         public static final int accessibility_service_config = 0x7f040000;
         public static final int eyecare_widget_info = 0x7f040001;
+        public static final int rhythm_widget_info = 0x7f040002;
+        public static final int bg_widget_info = 0x7f040003;
     }
 
     public static final class layout {
@@ -46,6 +53,10 @@ public final class R {
         public static final int eyecare_widget_small = 0x7f050001;
         public static final int eyecare_widget_tall = 0x7f050002;
         public static final int eyecare_widget_narrow_tall = 0x7f050003;
+        public static final int eyecare_rhythm_widget = 0x7f050004;
+        public static final int eyecare_bg_widget = 0x7f050005;
+        public static final int eyecare_bg_widget_small = 0x7f050006;
+        public static final int eyecare_rhythm_widget_tall = 0x7f050007;
     }
 
     public static final class id {
@@ -59,5 +70,17 @@ public final class R {
         public static final int widget_break_label = 0x7f06000a;
         public static final int widget_countdown = 0x7f06000b;
         public static final int widget_countdown_label = 0x7f06000c;
+        public static final int rhythm_interval_label = 0x7f06000d;
+        public static final int rhythm_interval = 0x7f06000e;
+        public static final int rhythm_break_label = 0x7f06000f;
+        public static final int rhythm_break = 0x7f060010;
+        public static final int rhythm_preset_office = 0x7f060011;
+        public static final int rhythm_preset_daily = 0x7f060012;
+        public static final int rhythm_preset_intense = 0x7f060013;
+        public static final int bg_preview = 0x7f060014;
+        public static final int bg_placeholder = 0x7f060015;
+        public static final int bg_info = 0x7f060016;
+        public static final int bg_prev = 0x7f060017;
+        public static final int bg_next = 0x7f060018;
     }
 }

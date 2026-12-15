@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_description">今日用眼时长、休息达标与下次休息倒计时，一眼掌握用眼节奏</string>
+    <string name="widget_rhythm_description">快速切换办公、日常、高强度提醒节奏，查看当前间隔与休息时长</string>
+    <string name="widget_bg_description">预览当前提醒页背景，快速切换上一张或下一张背景图</string>
 </resources>
