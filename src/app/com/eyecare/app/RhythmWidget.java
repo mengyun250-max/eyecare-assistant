@@ -198,7 +198,7 @@ public class RhythmWidget extends AppWidgetProvider {
                     "interval", Math.max(1, interval / 60));
         } else {
             long now = System.currentTimeMillis();
-            long next = now + interval * 1000L;
+            long next = Config.nextReminder(Config.load(context, null), now, interval);
             Settings.put(context, "intervalSec", interval, "breakSec", breakSec,
                     "interval", Math.max(1, interval / 60), "lastTick", 0L, "nextAt", next);
             try {
@@ -230,7 +230,7 @@ public class RhythmWidget extends AppWidgetProvider {
                 Settings.put(context, "intervalSec", iv, "interval", Math.max(1, iv / 60));
             } else {
                 long now = System.currentTimeMillis();
-                long next = now + iv * 1000L;
+                long next = Config.nextReminder(cfg, now, iv);
                 Settings.put(context, "intervalSec", iv, "interval", Math.max(1, iv / 60),
                         "lastTick", 0L, "nextAt", next);
                 try {

@@ -25,6 +25,7 @@ public class Dbg {
     private static final long MAX = 256 * 1024L;
     private static File file;
     private static File crashFile;
+    private static File mediaOnly;
     private static boolean installed;
     private static final SimpleDateFormat FMT =
             new SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US);
@@ -41,6 +42,7 @@ public class Dbg {
         }
         file = new File(dir, "media-debug.txt");
         crashFile = new File(dir, "crash.log");
+        mediaOnly = new File(dir, "media-events.txt");
         if (file.length() > MAX) {
             file.delete();
         }
@@ -99,8 +101,15 @@ public class Dbg {
         if (file == null) {
             return;
         }
-        String line = FMT.format(new Date()) + " " + lvl + " " + tag + ": " + msg + "\n";
-        append(file, line, MAX);
+        synchronized (LOCK) {
+            String line = FMT.format(new Date()) + " " + lvl + " " + tag + ": " + msg + "\n";
+            append(file, line, MAX);
+            // Keep media decisions separate from high-frequency scroll events.
+            if ("eyecare-media".equals(tag) && msg != null
+                    && (msg.startsWith("TG ") || msg.startsWith("GUARD "))) {
+                append(mediaOnly, line, 64 * 1024L);
+            }
+        }
     }
 
     /** 日志尾部；供诊断页展示与复制。读不到就返回占位文本。 */
@@ -141,6 +150,7 @@ public class Dbg {
         }
         synchronized (LOCK) {
             try { file.delete(); } catch (Throwable ignored) { }
+            try { if (mediaOnly != null) mediaOnly.delete(); } catch (Throwable ignored) { }
         }
     }
 

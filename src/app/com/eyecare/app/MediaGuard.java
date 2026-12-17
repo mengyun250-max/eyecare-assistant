@@ -31,7 +31,7 @@ import java.util.concurrent.ThreadFactory;
  * 对“会话永远报 STOPPED、但确实在响”的前台视频（这类会话），
  * 用系统级 {@code isMusicActive()} 与无障碍拿到的前台应用做兜底：
  * 对话该前台应用的可暂停会话补发一次 pause。不读 dumpsys、不依赖外部 shell 服务，
- * 也不发全局媒体键。
+ * 只允许受控的全局暂停键，绝不发送全局播放键。
  *
  * <p>归属只认“确认安静之后”的会话指纹（position + lastPositionUpdateTime）。
  * 恢复前指纹被改动、或同一包匹配到多个会话（歧义），一律不恢复：
@@ -48,7 +48,7 @@ public final class MediaGuard {
     private static final long PAUSE_BUDGET_MS = 900L;
     private static final long RESUME_BUDGET_MS = 700L;
     private static final long POLL_MS = 40L;
-    /** 休息结束后再兜底 3 秒：提醒页异常卡住时也不把媒体永久停住。 */
+    /** 休息结束 3 秒后检查遗漏的关闭回调，浮层仍在时继续等待。 */
     private static final long TAIL_MS = 3000L;
     /** 前台视频“按一次又起播”时，最多再补两轮。 */
     private static final long RETRY_BUDGET_MS = 3000L;
@@ -72,24 +72,26 @@ public final class MediaGuard {
         }
     });
 
-    private Context app;
+    private volatile Context app;
     private int round;
     private boolean active;
-    private long untilMs;
+    private boolean recovering;
 
     /** 快照时刻系统级“有没有媒体在响”。 */
     private boolean preActive;
     /** 快照时刻前台应用（用于覆盖层挡住前台时兜底）。 */
     private String preFg;
-    /** 快照里出现过的包（仅用于“覆盖层自己把前台视频停了”的辨认）。 */
-    private final Set<String> preTracks = new LinkedHashSet<String>();
-    /** 快照时刻会话报播放的包。 */
-    private final Set<String> prePlaying = new LinkedHashSet<String>();
-    private boolean snapDone;
+    private final Map<String, List<MediaController>> prePlaying = new HashMap<>();
+    private final Map<Object, String> preIds = new HashMap<>();
 
     private final List<MediaGuardCore.Owned> owned = new ArrayList<MediaGuardCore.Owned>();
-    /** 媒体键暂停时记下的“播放”控件屏幕中心（包名→坐标），恢复时直接点。 */
-    private final Map<String, int[]> keyTap = new HashMap<String, int[]>();
+    private boolean pausing(int r) {
+        synchronized (L) { return active && r == round; }
+    }
+
+    private boolean resuming(int r) {
+        synchronized (L) { return !active && r == round; }
+    }
 
     static synchronized MediaGuard get() {
         if (inst == null) inst = new MediaGuard();
@@ -106,7 +108,7 @@ public final class MediaGuard {
     }
 
     static void begin(Context c, int breakSec) {
-        get().doBegin(c, breakSec);
+        get().doBegin(c, breakSec, null);
     }
 
     static void end() {
@@ -139,7 +141,32 @@ public final class MediaGuard {
         }
     }
 
-    private static boolean musicActive(Context c) {
+    static boolean hasBackgroundSession(Context c, String foreground) {
+        if (inCall(c) || !musicActive(c)) return false;
+        List<MediaController> sessions = MediaCtrl.sessions(c);
+        boolean other = false;
+        for (MediaController mc : sessions) {
+            PlaybackState ps = stateOf(mc);
+            if (ps == null || !MediaGuardCore.shouldPause(ps.getState())) continue;
+            if (foreground.equals(pkgOf(mc))) return false;
+            if (canPause(mc) && !skipPkg(c, pkgOf(mc))) other = true;
+        }
+        return other;
+    }
+
+    static void beginSessions(Context c, int seconds, TelegramVideo video) {
+        get().doBegin(c, seconds + 4, video);
+    }
+
+    static boolean gestureSafe(Context c) {
+        return !inCall(c) && screenOn(c) && !keyguardLocked(c);
+    }
+
+    static boolean telegramOnly(Context c) {
+        return available(c) && !inCall(c) && !anySessionPlaying(MediaCtrl.sessions(c));
+    }
+
+    static boolean musicActive(Context c) {
         try {
             AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
             return am != null && am.isMusicActive();
@@ -151,7 +178,7 @@ public final class MediaGuard {
     private static boolean canPause(MediaController mc) {
         try {
             PlaybackState ps = mc.getPlaybackState();
-            return ps != null && (ps.getActions() & PlaybackState.ACTION_PAUSE) != 0;
+            return ps != null && (ps.getActions() & (PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE)) != 0;
         } catch (Throwable t) {
             return false;
         }
@@ -160,7 +187,7 @@ public final class MediaGuard {
     private static boolean hasPlay(MediaController mc) {
         try {
             PlaybackState ps = mc.getPlaybackState();
-            return ps != null && (ps.getActions() & PlaybackState.ACTION_PLAY) != 0;
+            return ps != null && (ps.getActions() & (PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PLAY_PAUSE)) != 0;
         } catch (Throwable t) {
             return false;
         }
@@ -180,10 +207,6 @@ public final class MediaGuard {
         } catch (Throwable t) {
             return null;
         }
-    }
-
-    private static boolean samePkg(String a, String b) {
-        return a != null && b != null && a.equals(b);
     }
 
     private static boolean skipPkg(Context c, String pkg) {
@@ -322,7 +345,17 @@ public final class MediaGuard {
     private static MediaGuardCore.Fp fpOf(MediaController mc, String pkg) {
         PlaybackState ps = stateOf(mc);
         if (ps == null) return null;
-        return new MediaGuardCore.Fp(pkg, ps.getState(), ps.getPosition(), ps.getLastPositionUpdateTime());
+        return new MediaGuardCore.Fp(pkg, ps.getState(), ps.getPosition(), ps.getLastPositionUpdateTime(),
+                mc.getSessionToken(), mediaId(mc));
+    }
+
+    private static String mediaId(MediaController mc) {
+        String id = null;
+        try {
+            android.media.MediaMetadata metadata = mc.getMetadata();
+            if (metadata != null) id = metadata.getString(android.media.MediaMetadata.METADATA_KEY_MEDIA_ID);
+        } catch (RuntimeException ignored) { }
+        return id;
     }
 
     private static String shortPkg(String pkg) {
@@ -351,7 +384,10 @@ public final class MediaGuard {
             l = new ArrayList<MediaController>();
             map.put(pkg, l);
         }
-        if (!l.contains(mc)) l.add(mc);
+        for (MediaController old : l) {
+            if (old.getSessionToken().equals(mc.getSessionToken())) return;
+        }
+        l.add(mc);
     }
 
     // ---------------------------------------------------------------- 生命周期
@@ -361,53 +397,45 @@ public final class MediaGuard {
         app = c;
         final boolean a = !inCall(c) && musicActive(c);
         final String fg = foreground(c);
+        // Read the foreground session before addView can change playback.
+        Map<String, List<MediaController>> playing = new HashMap<>();
+        Map<Object, String> ids = new HashMap<>();
+        if (a && fg != null) {
+            for (MediaController mc : MediaCtrl.sessions(c)) {
+                if (!fg.equals(pkgOf(mc))) continue;
+                PlaybackState ps = stateOf(mc);
+                if (ps != null && MediaGuardCore.shouldPause(ps.getState())) {
+                    put(playing, fg, mc);
+                    ids.put(mc.getSessionToken(), mediaId(mc));
+                }
+            }
+        }
         synchronized (L) {
             preActive = a;
             preFg = fg;
-            preTracks.clear();
             prePlaying.clear();
-            snapDone = true;
+            prePlaying.putAll(playing);
+            preIds.clear();
+            preIds.putAll(ids);
         }
-        Dbg.i(TAG, "GUARD snapshot audible=" + a + " fg=" + name(fg));
-        io.execute(new Runnable() {
-            @Override
-            public void run() {
-                Set<String> seen = new LinkedHashSet<String>();
-                Set<String> playing = new LinkedHashSet<String>();
-                try {
-                    for (MediaController mc : MediaCtrl.sessions(c)) {
-                        String pkg = pkgOf(mc);
-                        if (pkg == null || pkg.isEmpty() || skipPkg(c, pkg)) continue;
-                        seen.add(pkg);
-                        PlaybackState ps = stateOf(mc);
-                        if (ps != null && MediaGuardCore.shouldPause(ps.getState())) playing.add(pkg);
-                    }
-                } catch (Throwable t) {
-                    Dbg.w(TAG, "snapshot: " + t);
-                }
-                if (!a) playing.clear();
-                synchronized (L) {
-                    preTracks.clear();
-                    preTracks.addAll(seen);
-                    prePlaying.clear();
-                    prePlaying.addAll(playing);
-                }
-                Dbg.i(TAG, "GUARD tracks pre=" + join(seen) + " audio-playing=" + join(playing));
-            }
-        });
+        Dbg.i(TAG, "GUARD snapshot audible=" + a + " fg=" + name(fg)
+                + " foregroundPlaying=" + join(playing.keySet()));
     }
 
-    private void doBegin(Context c, int breakSec) {
+    private TelegramVideo mixedVideo;
+
+    private void doBegin(Context c, int breakSec, TelegramVideo video) {
         if (c == null) return;
         app = c;
         final int r;
         synchronized (L) {
             r = ++round;
+            mixedVideo = video;
             active = true;
-            untilMs = now() + Math.max(1, breakSec) * 1000L;
+            recovering = false;
             owned.clear();
+            persistLocked("");
         }
-        persist("");
         Dbg.i(TAG, "GUARD begin round=" + r + " break=" + breakSec + "s");
         h.postDelayed(new Runnable() {
             @Override
@@ -415,40 +443,52 @@ public final class MediaGuard {
                 synchronized (L) {
                     if (!active || round != r) return;
                 }
+                if (Overlay.get().isShowing()) {
+                    h.postDelayed(this, 1000L);
+                    return;
+                }
                 doEnd(false);
             }
         }, Math.max(1000L, breakSec * 1000L + TAIL_MS));
         io.execute(new Runnable() {
             @Override
             public void run() {
-                pauseRound(r);
+                pauseRound(r, video != null);
             }
         });
+    }
+
+    private static boolean hasKey(List<MediaGuardCore.Owned> entries) {
+        for (MediaGuardCore.Owned o : entries) if (o.keyPaused()) return true;
+        return false;
     }
 
     private void doEnd(boolean sync) {
         final List<MediaGuardCore.Owned> snap;
         final int r;
-        final boolean wasActive;
+        final TelegramVideo video;
         synchronized (L) {
             r = round;
-            wasActive = active;
+            if (!active) return;
+            video = mixedVideo;
+            mixedVideo = null;
             active = false;
             snap = new ArrayList<MediaGuardCore.Owned>(owned);
             owned.clear();
+            persistLocked(MediaGuardCore.encode(snap));
         }
-        persist(MediaGuardCore.encode(snap));
         if (snap.isEmpty()) {
-            if (wasActive) Dbg.i(TAG, "GUARD end round=" + r + "（本轮没有会话级名册）");
+            Dbg.i(TAG, "GUARD end round=" + r + "（本轮没有会话级名册）");
             return;
         }
         Dbg.i(TAG, "GUARD end round=" + r + " owned=" + snap.size());
-        if (sync) {
+        if (sync && video == null && !hasKey(snap)) {
             resumeRound(r, snap, false);
         } else {
             io.execute(new Runnable() {
                 @Override
                 public void run() {
+                    if (video != null) video.awaitGesture();
                     resumeRound(r, snap, true);
                 }
             });
@@ -460,13 +500,15 @@ public final class MediaGuard {
         app = c;
         List<MediaGuardCore.Owned> saved;
         synchronized (L) {
+            if (active || recovering || round != 0) return;
             saved = loadOwned(c);
+            recovering = !saved.isEmpty();
         }
         if (saved.isEmpty()) return;
         final List<MediaGuardCore.Owned> usable = new ArrayList<MediaGuardCore.Owned>();
         long t = System.currentTimeMillis();
         for (MediaGuardCore.Owned o : saved) {
-            if (!MediaGuardCore.tooOldToRecover(o, t)) usable.add(o);
+            if (MediaGuardCore.recoverable(o, t, now())) usable.add(o);
         }
         if (usable.isEmpty()) {
             persist("");
@@ -483,14 +525,18 @@ public final class MediaGuard {
 
     // ---------------------------------------------------------------- 暂停
 
-    private void pauseRound(int r) {
+    private void pauseRound(int r, boolean sessionsOnly) {
         long t0 = now();
-        keyTap.clear();
+        final long startedAt = System.currentTimeMillis();
+        if (inCall(app) || !available(app)) {
+            Dbg.i(TAG, "GUARD skip pause: call or permission");
+            return;
+        }
         List<MediaController> all = MediaCtrl.sessions(app);
         Map<String, List<MediaController>> by = group(all);
 
-        Set<String> preTracksCopy;
-        Set<String> prePlayingCopy;
+        Map<String, List<MediaController>> prePlayingCopy;
+        Map<Object, String> initialIds;
         boolean preActiveCopy;
         String preFgCopy;
         synchronized (L) {
@@ -498,8 +544,10 @@ public final class MediaGuard {
                 Dbg.i(TAG, "GUARD pause round=" + r + " 已结束，跳过");
                 return;
             }
-            preTracksCopy = new LinkedHashSet<String>(preTracks);
-            prePlayingCopy = new LinkedHashSet<String>(prePlaying);
+            prePlayingCopy = new HashMap<>(prePlaying);
+            initialIds = new HashMap<>(preIds);
+            preIds.clear();
+            prePlaying.clear();
             preActiveCopy = preActive;
             preFgCopy = preFg;
         }
@@ -512,12 +560,13 @@ public final class MediaGuard {
         Set<String> targetPkgs = new LinkedHashSet<String>();
         Set<String> sentPkgs = new LinkedHashSet<String>();
         Set<String> adoptOnly = new LinkedHashSet<String>();
-        Set<String> playedPaused = new LinkedHashSet<String>();
+
         Map<String, List<MediaController>> sent = new HashMap<String, List<MediaController>>();
 
-        // 覆盖层出现前还在响、但出现后已经安静：前台视频自己按停了，只认领、不再发 pause
-        if (preActiveCopy && !active0 && fg != null && fg.equals(preFgCopy)
-                && prePlayingCopy.contains(fg) && !anySessionPlaying(app, by, fg)) {
+        // 只认领浮层前确实在播、浮层后已暂停的前台会话。后台音乐可能仍在响。
+        if (!sessionsOnly && preActiveCopy && fg != null && fg.equals(preFgCopy)
+                && prePlayingCopy.containsKey(fg) && !anySessionPlaying(app, by, fg)
+                && (!active0 || anyOtherPlaying(by, fg))) {
             adoptOnly.add(fg);
             targetPkgs.add(fg);
             Dbg.i(TAG, "GUARD pause overlay-self-stopped=" + name(fg) + " round=" + r);
@@ -530,14 +579,15 @@ public final class MediaGuard {
             for (MediaController mc : en.getValue()) {
                 PlaybackState ps = stateOf(mc);
                 if (ps == null || !MediaGuardCore.shouldPause(ps.getState())) continue;
-                if (!canPause(mc)) continue;
+                if (!canPause(mc) || !pausing(r) || inCall(app)) continue;
                 try {
+                    initialIds.put(mc.getSessionToken(), mediaId(mc));
                     mc.getTransportControls().pause();
                 } catch (Throwable t) {
                     Dbg.w(TAG, "pause " + name(pkg) + ": " + t);
+                    continue;
                 }
                 sentPkgs.add(pkg);
-                playedPaused.add(pkg);
                 targetPkgs.add(pkg);
                 put(sent, pkg, mc);
             }
@@ -549,20 +599,14 @@ public final class MediaGuard {
         //    不认 transport，再补一次受控媒体键。只发一次，确认安静后记“媒体键归属”。
         String keyPkg = null;
         boolean keyResumeReady = false;
-        if (!quiet && fg != null && !adoptOnly.contains(fg)) {
+        if (!sessionsOnly && pausing(r) && !inCall(app) && !quiet && fg != null && !TelegramVideo.supports(fg) && !adoptOnly.contains(fg)) {
             if (weirdSessionsOf(fg)) {
-                if (!inCall(app) && !anyOtherPlaying(group(MediaCtrl.sessions(app)), fg)) {
+                if (pausing(r) && !inCall(app) && fg.equals(foreground(app)) && !anyOtherPlaying(group(MediaCtrl.sessions(app)), fg)) {
                     sendMediaKeyPause();
                     quiet = waitQuiet(app, KEY_PAUSE_BUDGET_MS);
                     if (quiet) {
                         keyPkg = fg;
                         keyResumeReady = waitPlayControl(fg, 700L);
-                        if (keyResumeReady) {
-                            int[] xy = A11yService.playControlCenter(fg);
-                            if (xy != null) keyTap.put(fg, xy);
-                            Dbg.i(TAG, "GUARD pause key bounds " + name(fg)
-                                    + " at=" + (xy == null ? "?" : (xy[0] + "," + xy[1])) + " round=" + r);
-                        }
                         targetPkgs.add(fg);
                         Dbg.i(TAG, "GUARD pause key fg=" + name(fg) + " quiet=true ready="
                                 + keyResumeReady + " round=" + r);
@@ -572,7 +616,8 @@ public final class MediaGuard {
                 } else {
                     Dbg.i(TAG, "GUARD pause key skip gate fg=" + name(fg) + " round=" + r);
                 }
-            } else if (pauseSessionsOf(fg, sent, sentPkgs)) {
+            } else if (pauseSessionsOf(r, fg, sent, sentPkgs, initialIds)
+                    || (sent.containsKey(fg) && anySessionPlaying(sent.get(fg)))) {
                 targetPkgs.add(fg);
                 Dbg.i(TAG, "GUARD pause fg=" + name(fg) + " sent=true round=" + r);
                 quiet = waitQuiet(app, PAUSE_BUDGET_MS);
@@ -583,18 +628,12 @@ public final class MediaGuard {
                     if (fgNow == null || !fg.equals(fgNow)) {
                         Dbg.i(TAG, "GUARD pause key fallback skip foreground fg=" + name(fg)
                                 + " now=" + name(fgNow) + " round=" + r);
-                    } else if (!inCall(app) && !anyOtherPlaying(group(MediaCtrl.sessions(app)), fg)) {
+                    } else if (pausing(r) && !inCall(app) && fg.equals(foreground(app)) && !anyOtherPlaying(group(MediaCtrl.sessions(app)), fg)) {
                         sendMediaKeyPause();
                         quiet = waitQuiet(app, KEY_PAUSE_BUDGET_MS);
                         if (quiet) {
                             keyPkg = fg;
                             keyResumeReady = waitPlayControl(fg, 700L);
-                            if (keyResumeReady) {
-                                int[] xy = A11yService.playControlCenter(fg);
-                                if (xy != null) keyTap.put(fg, xy);
-                                Dbg.i(TAG, "GUARD pause key bounds " + name(fg)
-                                        + " at=" + (xy == null ? "?" : (xy[0] + "," + xy[1])) + " round=" + r);
-                            }
                             Dbg.i(TAG, "GUARD pause key fallback fg=" + name(fg) + " quiet=true ready="
                                     + keyResumeReady + " round=" + r);
                         } else {
@@ -608,15 +647,15 @@ public final class MediaGuard {
         }
 
         // 3) 滑动视频这类：pause 落在旧视频上，新视频又起播；刷新前台再补，最多 3 次
-        if (!quiet) {
+        if (!sessionsOnly && pausing(r) && !inCall(app) && !quiet) {
             int tries = 0;
             long retryUntil = now() + RETRY_BUDGET_MS;
             while (tries < RETRY_MAX && now() < retryUntil) {
                 String f2 = foreground(app);
                 if (f2 == null || skipPkg(app, f2) || adoptOnly.contains(f2)) f2 = preFgCopy;
                 if (f2 == null || skipPkg(app, f2) || adoptOnly.contains(f2)) break;
-                if (weirdSessionsOf(f2)) break;
-                if (!pauseSessionsOf(f2, sent, sentPkgs)) break;
+                if (TelegramVideo.supports(f2) || weirdSessionsOf(f2)) break;
+                if (!pauseSessionsOf(r, f2, sent, sentPkgs, initialIds)) break;
                 tries++;
                 targetPkgs.add(f2);
                 Dbg.i(TAG, "GUARD pause retry fg=" + name(f2) + " n=" + tries + " round=" + r);
@@ -626,9 +665,18 @@ public final class MediaGuard {
         }
 
 
-        // 4) 确认：没有会话再报播放，并且要么系统安静、要么我们发过 pause 的会话已离开播放态
-        List<MediaController> cur = MediaCtrl.sessions(app);
-        Map<String, List<MediaController>> curBy = group(cur);
+        // Audio may stop before the player publishes PAUSED. Bound the wait
+        // and never resend pause just because a state update is delayed.
+        long settleUntil = now() + 450L;
+        while (now() < settleUntil && !inCall(app)) {
+            boolean pending = false;
+            for (List<MediaController> targets : sent.values()) {
+                if (anySessionPlaying(targets)) { pending = true; break; }
+            }
+            if (!pending) break;
+            sleep(POLL_MS);
+        }
+
         long nowMs = System.currentTimeMillis();
         final boolean quietNow = !musicActive(app);
         int ok = 0;
@@ -636,8 +684,10 @@ public final class MediaGuard {
         StringBuilder detail = new StringBuilder();
         List<MediaGuardCore.Owned> added = new ArrayList<MediaGuardCore.Owned>();
         for (String pkg : targetPkgs) {
-            boolean confirmed;
-            if (keyPkg != null && keyPkg.equals(pkg)) {
+
+            // Prefer a confirmed transport session to UI recovery even if a
+            // pause key was required. Never restore both for one action.
+            if (keyPkg != null && keyPkg.equals(pkg) && !hasPausedTarget(sent.get(pkg))) {
                 // 媒体键归属：只认“系统确实安静了”，没有会话指纹可存。
                 if (!quietNow) {
                     fail++;
@@ -652,32 +702,29 @@ public final class MediaGuard {
                 }
                 continue;
             }
-            if (adoptOnly.contains(pkg)) {
-                confirmed = quietNow;
-            } else {
-                boolean playingNow = anySessionPlaying(curBy.get(pkg));
-                List<MediaController> sentOf = sent.get(pkg);
-                boolean settled = sentOf != null && allSettled(sentOf);
-                confirmed = !playingNow && quietNow;
-                // 只对“暂停前确实在会话里报播放”的应用，才允许用会话已暂停兜底；
-                // 隐藏播放器（这类会话恒 STOPPED）必须听到系统安静才算停住。
-                if (!confirmed && !playingNow && playedPaused.contains(pkg) && settled) confirmed = true;
-            }
-            if (!confirmed) {
+            // Only controllers actually paused by this round (or observed
+            // playing before the overlay) may contribute a resume entry.
+            List<MediaController> targets = adoptOnly.contains(pkg) ? prePlayingCopy.get(pkg) : sent.get(pkg);
+            int count = 0;
+            if (targets == null || UserInput.touchedSince(pkg, startedAt)) {
                 fail++;
-                if (detail.length() > 0) detail.append(',');
-                detail.append(name(pkg)).append("=FAIL");
                 continue;
             }
-            MediaGuardCore.Fp fp = pickResumeFp(curBy.get(pkg), pkg);
-            if (fp != null) {
-                added.add(new MediaGuardCore.Owned(pkg, fp.position, fp.updated, nowMs, r));
-            } else {
-                added.add(new MediaGuardCore.Owned(pkg, 0L, MediaGuardCore.AUDIO_ONLY, nowMs, r));
+            for (MediaController mc : targets) {
+                MediaGuardCore.Fp fp = fpOf(mc, pkg);
+                if (fp == null || !hasPlay(mc) || !MediaGuardCore.pauseConfirmed(fp.state)
+                        || fp.state == PlaybackState.STATE_CONNECTING) continue;
+                String before = initialIds.get(fp.token);
+                if (before != null && !before.equals(fp.mediaId)) continue;
+                if (fp.state != PlaybackState.STATE_PAUSED && !quietNow) continue;
+                added.add(new MediaGuardCore.Owned(pkg, fp.position, fp.updated, nowMs, r,
+                        MediaGuardCore.SRC_SESSION, false, fp.token, fp.mediaId));
+                count++;
             }
-            ok++;
+            ok += count;
+            if (count == 0) fail++;
             if (detail.length() > 0) detail.append(',');
-            detail.append(name(pkg)).append("=OK");
+            detail.append(name(pkg)).append(count > 0 ? "=OK" : "=FAIL");
         }
 
         boolean deliver;
@@ -690,7 +737,7 @@ public final class MediaGuard {
                 deliver = false;
             }
         }
-        if (!deliver && !added.isEmpty()) {
+        if (!deliver && !added.isEmpty() && resuming(r)) {
             Dbg.i(TAG, "GUARD pause round=" + r + " 已被结束，立即撤销 " + added.size());
             resumeRound(r, added, false);
         }
@@ -718,7 +765,7 @@ public final class MediaGuard {
         return false;
     }
 
-    private boolean pauseSessionsOf(String pkg, Map<String, List<MediaController>> sent, Set<String> sentPkgs) {
+    private boolean pauseSessionsOf(int r, String pkg, Map<String, List<MediaController>> sent, Set<String> sentPkgs, Map<Object, String> initialIds) {
         List<MediaController> list;
         try {
             list = MediaCtrl.sessions(app);
@@ -726,13 +773,25 @@ public final class MediaGuard {
             return false;
         }
         boolean acted = false;
+        int packageCount = 0;
+        for (MediaController mc : list) if (pkg.equals(pkgOf(mc))) packageCount++;
         for (MediaController mc : list) {
             if (!pkg.equals(pkgOf(mc))) continue;
             List<MediaController> already = sent.get(pkg);
-            if (already != null && already.contains(mc)) continue;
-            // 有些播放器（如系统视频）的会话状态是 null/非常规值、actions 也不全，
+            if (!pausing(r) || inCall(app)) break;
+            PlaybackState current = stateOf(mc);
+            if (current == null || (!MediaGuardCore.shouldPause(current.getState())
+                    && current.getState() != PlaybackState.STATE_STOPPED
+                    && current.getState() != PlaybackState.STATE_NONE)) continue;
+            // With several sessions a stale STOPPED entry may be an unrelated player.
+            if (!MediaGuardCore.shouldPause(current.getState()) && (packageCount != 1
+                    || anyOtherPlaying(group(list), pkg))) continue;
+            if (already != null && already.stream().anyMatch(old ->
+                    old.getSessionToken().equals(mc.getSessionToken()))) continue;
+            // 有些前台视频的会话持续报告 STOPPED 或 NONE，actions 也不全，
             // 但收到 pause 仍会停住；前台应用又在出声，就照发，确认交给声音收敛判断。
             try {
+                initialIds.put(mc.getSessionToken(), mediaId(mc));
                 mc.getTransportControls().pause();
             } catch (Throwable t) {
                 Dbg.w(TAG, "pause fg " + name(pkg) + ": " + t);
@@ -745,28 +804,13 @@ public final class MediaGuard {
         return acted;
     }
 
-    private static boolean allSettled(List<MediaController> list) {
-        if (list == null || list.isEmpty()) return false;
-        for (MediaController mc : list) {
+    private static boolean hasPausedTarget(List<MediaController> targets) {
+        if (targets == null) return false;
+        for (MediaController mc : targets) {
             PlaybackState ps = stateOf(mc);
-            if (ps == null || !MediaGuardCore.pauseConfirmed(ps.getState())) return false;
+            if (ps != null && ps.getState() == PlaybackState.STATE_PAUSED && hasPlay(mc)) return true;
         }
-        return true;
-    }
-
-    private static MediaGuardCore.Fp pickResumeFp(List<MediaController> list, String pkg) {
-        MediaGuardCore.Fp fallback = null;
-        if (list == null) return null;
-        for (MediaController mc : list) {
-            if (!pkg.equals(pkgOf(mc))) continue;
-            PlaybackState ps = stateOf(mc);
-            if (ps == null) continue;
-            MediaGuardCore.Fp fp = fpOf(mc, pkg);
-            if (fp == null) continue;
-            if (MediaGuardCore.pauseConfirmed(ps.getState()) && hasPlay(mc)) return fp;
-            if (fallback == null && hasPlay(mc)) fallback = fp;
-        }
-        return fallback;
+        return false;
     }
 
     private static String describe(Map<String, List<MediaController>> by) {
@@ -778,7 +822,7 @@ public final class MediaGuard {
             for (int i = 0; i < l.size(); i++) {
                 PlaybackState ps = stateOf(l.get(i));
                 if (i > 0) sb.append('|');
-                sb.append(ps == null ? '?' : ps.getState());
+                sb.append(ps == null ? "?" : String.valueOf(ps.getState()));
             }
         }
         return sb.toString();
@@ -787,7 +831,9 @@ public final class MediaGuard {
     // ---------------------------------------------------------------- 恢复
 
     private void resumeRound(int r, List<MediaGuardCore.Owned> entries, boolean wait) {
-        if (entries == null || entries.isEmpty()) return;
+        if (entries == null || entries.isEmpty() || !resuming(r)) return;
+        // Never attempt two restores for the same live session.
+        Set<Object> dispatched = new HashSet<>();
         long t0 = now();
         List<MediaController> list;
         try {
@@ -799,7 +845,7 @@ public final class MediaGuard {
         // 【M12】刚重启通知监听时，活跃会话列表可能还没拉齐：隐藏播放器会等几百毫秒才重新上报。
         // 只在“某条名册连一个会话都没有”时轮询，避免正常恢复被拖延。
         if (wait) {
-            for (int i = 0; i < 5; i++) {
+            for (int i = 0; i < 5 && resuming(r); i++) {
                 boolean missing = false;
                 for (MediaGuardCore.Owned o : entries) {
                     if (o == null || o.pkg == null) continue;
@@ -823,14 +869,24 @@ public final class MediaGuard {
 
         for (MediaGuardCore.Owned o : entries) {
             if (o == null || o.pkg == null || o.pkg.isEmpty()) continue;
+            if (!resuming(r) || inCall(app) || !available(app)) { skipped.add(o.pkg); continue; }
+            if (UserInput.touchedSince(o.pkg, o.atMs)) {
+                skipped.add(o.pkg);
+                continue;
+            }
             if (o.keyPaused()) {
-                resumeKey(o, r, attempted, skipped);
+                try {
+                    resumeKey(o, r, attempted, skipped);
+                } catch (RuntimeException e) {
+                    skipped.add(o.pkg);
+                    Dbg.w(TAG, "GUARD key control unavailable: " + e);
+                }
                 continue;
             }
             List<MediaController> pkgSessions = by.get(o.pkg);
-            if (anySessionPlaying(pkgSessions)) {
+            if (o.token == null && (anySessionPlaying(pkgSessions) || pkgSessions == null || pkgSessions.size() != 1)) {
                 skipped.add(o.pkg);
-                Dbg.i(TAG, "GUARD resume skip (已经在自己播放) " + name(o.pkg) + " round=" + r);
+                Dbg.i(TAG, "GUARD resume skip (恢复时会话不唯一或已播放) " + name(o.pkg) + " round=" + r);
                 continue;
             }
             List<MediaController> cands = new ArrayList<MediaController>();
@@ -851,22 +907,16 @@ public final class MediaGuard {
                 }
                 target = mc;
             }
-            if (target == null && !ambiguous && cands.size() == 1) {
-                target = cands.get(0);
-                Dbg.i(TAG, "GUARD resume relaxed " + name(o.pkg) + " round=" + r);
-            }
-            // 本地视频这类播放器：会话 state=null、actions 不含 PLAY，但就是它被我们按停的；
-            // 名册里是 AUDIO_ONLY 且该包只剩一个会话时，直接对它发 play。
-            if (target == null && !ambiguous && cands.isEmpty() && pkgSessions != null
-                    && pkgSessions.size() == 1 && o.updated == MediaGuardCore.AUDIO_ONLY) {
-                target = pkgSessions.get(0);
-                Dbg.i(TAG, "GUARD resume relaxed-stale " + name(o.pkg) + " round=" + r);
-            }
+            // No package-only fallback: a unique candidate can still be a
+            // replacement player, changed track or a manually paused session.
+            if (target != null && (ambiguous || !resuming(r) || inCall(app) || UserInput.touchedSince(o.pkg, o.atMs)
+                    || !MediaGuardCore.resumeMatch(o, fpOf(target, o.pkg)))) target = null;
             if (target == null) {
                 skipped.add(o.pkg);
                 Dbg.i(TAG, "GUARD resume skip (已被改动/会话已消失) " + name(o.pkg) + " round=" + r);
                 continue;
             }
+            if (!dispatched.add(target.getSessionToken())) continue;
             try {
                 target.getTransportControls().play();
                 attempted.add(o.pkg);
@@ -909,7 +959,7 @@ public final class MediaGuard {
         // 休息结束之后不再保留名册：拉起来的会话由用户/应用自己接管。
         // 若恢复期间新的一轮已经开始（round 变了），不能清掉新一轮的名册。
         synchronized (L) {
-            if (!active || round == r) {
+            if (!active && round == r) {
                 owned.clear();
                 persistLocked();
             }
@@ -942,8 +992,9 @@ public final class MediaGuard {
         }
         // 提醒页刚撤：先等我们自己的窗口真正从窗口列表消失（最多 150ms），然后立刻
         // 点暂停时记住的“播放”坐标，不再固定等 400ms。用户最近 400ms 内动过则放弃。
-        if (self != null) {
-            A11yService.waitOwnWindowGone(self, 150L);
+        if (!o.resumeReady || self == null || !A11yService.waitOwnWindowGone(self, 500L)) {
+            skipped.add(pkg);
+            return;
         }
         // UserInput 记录的是 System.currentTimeMillis()，这里必须用同一时钟；
         // 之前误用 elapsedRealtime，导致“任何历史输入都算发生在 start 之后”。
@@ -960,20 +1011,8 @@ public final class MediaGuard {
             Dbg.i(TAG, "GUARD resume key skip (fg=" + name(f1) + ") " + name(pkg) + " round=" + r);
             return;
         }
-        int[] snap = keyTap.get(pkg);
-        if (snap != null) {
-            Dbg.i(TAG, "GUARD resume key tap " + name(pkg) + " at=" + snap[0] + "," + snap[1]
-                    + " round=" + r);
-            boolean sent = A11yService.tapAt(pkg, snap[0], snap[1]);
-            boolean fast = sent && verifyPlaying(pkg);
-            Dbg.i(TAG, "GUARD resume key fast " + name(pkg) + " sent=" + sent
-                    + " ok=" + fast + " at=" + snap[0] + "," + snap[1] + " round=" + r);
-            if (fast) {
-                attempted.add(pkg);
-                return;
-            }
-        }
-        // 快路径没生效（或没记住坐标）：恢复时刻实时等“播放”按钮出现，只点唯一的那个。
+        // Resolve the live control again. The previous screen coordinates can
+        // now belong to a different control after rotation or relayout.
         boolean hasNode = A11yService.hasPlayControl(pkg);
         long scanUntil = now() + 1200L;
         while (!hasNode && now() < scanUntil) {
@@ -999,7 +1038,10 @@ public final class MediaGuard {
             return;
         }
         Dbg.i(TAG, "GUARD resume key node ready=" + o.resumeReady + " " + name(pkg) + " round=" + r);
-        int rc = A11yService.clickPlayUnique(pkg);
+        if (!resuming(r) || inCall(app) || !screenOn(app) || keyguardLocked(app)
+                || UserInput.anySince(start, self) || !pkg.equals(foreground(app))) return;
+        int rc = A11yService.clickPlayUnique(pkg, () -> resuming(r) && gestureSafe(app)
+                && !UserInput.anySince(start, self));
         if (rc == A11yService.CLICK_ALREADY) {
             attempted.add(pkg);
             Dbg.i(TAG, "GUARD resume key already-playing " + name(pkg) + " round=" + r);
@@ -1012,14 +1054,6 @@ public final class MediaGuard {
         }
         attempted.add(pkg);
         boolean ok = verifyPlaying(pkg);
-        if (!ok && !UserInput.anySince(start, self)) {
-            int rc2 = A11yService.clickPlayUnique(pkg);
-            if (rc2 == A11yService.CLICK_ALREADY) {
-                ok = true;
-            } else if (rc2 == A11yService.CLICK_OK) {
-                ok = verifyPlaying(pkg);
-            }
-        }
         Dbg.i(TAG, "GUARD resume key click " + name(pkg) + " ok=" + ok + " round=" + r);
     }
 

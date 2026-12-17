@@ -24,6 +24,14 @@ public class ReminderService extends android.app.Service {
     private long lastA11yCheck;
     private boolean loopPosted;
     private boolean ticking;
+    private Runnable pendingCheck;
+    private TelegramVideo telegram;
+
+    private void finishTelegram() {
+        TelegramVideo t = telegram;
+        telegram = null;
+        if (t != null) t.finish();
+    }
     /** 服务实例的第一条命令：只有冷启动才允许判断“跳过补休息” */
     private boolean firstCommand = true;
     static final int[] NOTI_ID_OLD = {2201};
@@ -56,7 +64,7 @@ public class ReminderService extends android.app.Service {
                 com.eyecare.app.ReminderService.this.scheduleNext(false);
             } else if (jCurrentTimeMillis >= j) {
                 com.eyecare.app.ReminderService.this.tickNow(false);
-                if (com.eyecare.app.Config.load(com.eyecare.app.ReminderService.this, null).nextAt <= j) {
+                if (!ticking && pendingCheck == null && Config.load(ReminderService.this, null).nextAt <= j) {
                     com.eyecare.app.ReminderService reminderService = com.eyecare.app.ReminderService.this;
                     reminderService.markTicked(com.eyecare.app.Config.load(reminderService, null));
                 }
@@ -142,8 +150,23 @@ public class ReminderService extends android.app.Service {
         try {
             com.eyecare.app.Config configLoad = com.eyecare.app.Config.load(context, null);
             long jCurrentTimeMillis = java.lang.System.currentTimeMillis();
-            if (configLoad.enabled) {
-                long jMax = ((long) java.lang.Math.max(INT_MIN, configLoad.interval)) * 1000;
+            if (configLoad.enabled && !Overlay.get().isShowing()) {
+                if (configLoad.nextAt > jCurrentTimeMillis) {
+                    Scheduler.schedule(context, configLoad.nextAt);
+                    return;
+                }
+                long j2 = Config.nextReminder(configLoad, jCurrentTimeMillis, configLoad.interval);
+                Settings.put(context, "lastTick", jCurrentTimeMillis, "nextAt", j2);
+                Scheduler.schedule(context, j2);
+                if (Config.inQuiet(configLoad, jCurrentTimeMillis)
+                        || ScreenState.skipReason(context) != null) return;
+                Foreground.Snap current = Foreground.resolveSnap(context, configLoad.fgSource);
+                if (!Config.fallbackAllowed(configLoad, jCurrentTimeMillis, current)) return;
+                Foreground.Snap usage = Foreground.usageSnap(context);
+                if (Config.quietMatch(configLoad, usage) != 0) return;
+                if (current.src != Foreground.Src.USAGE_RESUMED
+                        && jCurrentTimeMillis - current.at > 2500L
+                        && (usage == null || !current.pkg.equals(usage.pkg))) return;
                 ensureChannel(context);
                 android.app.NotificationManager notificationManager = (android.app.NotificationManager) context.getSystemService("notification");
                 long j = context.getSharedPreferences("eyecare", 0).getLong("fallbackNotiAt", 0L);
@@ -154,10 +177,6 @@ public class ReminderService extends android.app.Service {
                     notificationManager.notify(2406, builder.build());
                     context.getSharedPreferences("eyecare", 0).edit().putLong("fallbackNotiAt", jCurrentTimeMillis).apply();
                 }
-                java.lang.Long lValueOf = java.lang.Long.valueOf(jCurrentTimeMillis);
-                long j2 = jCurrentTimeMillis + jMax;
-                com.eyecare.app.Settings.put(context, "lastTick", lValueOf, "nextAt", java.lang.Long.valueOf(j2));
-                com.eyecare.app.Scheduler.schedule(context, j2);
             }
         } catch (java.lang.Throwable unused) {
         }
@@ -261,6 +280,7 @@ public class ReminderService extends android.app.Service {
             }
             return 1;
         }
+        if (ticking || pendingCheck != null) return 1;
         if (ACTION_BREAK_NOW.equals(action)) {
             tickNow(true);   // 手动「试一次」不受免打扰时段限制
         } else if (ACTION_TICK.equals(action)) {
@@ -269,7 +289,7 @@ public class ReminderService extends android.app.Service {
                 scheduleNext(false);
             } else if (java.lang.System.currentTimeMillis() >= j) {
                 tickNow(false);
-                if (com.eyecare.app.Config.load(this, null).nextAt <= j) {
+                if (!ticking && pendingCheck == null && Config.load(this, null).nextAt <= j) {
                     markTicked(com.eyecare.app.Config.load(this, null));
                 }
             }
@@ -279,7 +299,7 @@ public class ReminderService extends android.app.Service {
                 com.eyecare.app.Settings.put(this, "lastTick", java.lang.Long.valueOf(java.lang.System.currentTimeMillis()), "breakStart", 0L);
                 configLoad = com.eyecare.app.Config.load(this, null);
             }
-            if (freshStart && configLoad.lastTick > 0) {
+            if (freshStart && configLoad.lastTick > 0 && configLoad.nextAt <= System.currentTimeMillis()) {
                 long now = java.lang.System.currentTimeMillis();
                 long gap = now - configLoad.lastTick;
                 long intervalMs = ((long) java.lang.Math.max(INT_MIN, configLoad.interval)) * 1000L;
@@ -307,17 +327,16 @@ public class ReminderService extends android.app.Service {
         long jMax = ((long) java.lang.Math.max(INT_MIN, configLoad.interval)) * 1000;
         long jCurrentTimeMillis = java.lang.System.currentTimeMillis();
         if (!z) {
-            if (configLoad.lastTick > 0) {
+            if (configLoad.nextAt > jCurrentTimeMillis) {
+                jCurrentTimeMillis = configLoad.nextAt;
+            } else if (configLoad.lastTick > 0) {
                 jCurrentTimeMillis = java.lang.Math.max(jCurrentTimeMillis, configLoad.lastTick + jMax);
             } else {
-                jCurrentTimeMillis = configLoad.nextAt > jCurrentTimeMillis ? configLoad.nextAt : jCurrentTimeMillis + jMax;
+                jCurrentTimeMillis += jMax;
             }
         }
-        long jQuietEnd = com.eyecare.app.Config.quietEndAt(configLoad, jCurrentTimeMillis);
-        if (jQuietEnd > 0L) {
-            // 免打扰时段里不排期：等这段结束、再重新计时
-            jCurrentTimeMillis = jQuietEnd + jMax;
-        }
+        jCurrentTimeMillis = Config.reminderAt(configLoad, System.currentTimeMillis(),
+                jCurrentTimeMillis, configLoad.interval);
         configLoad.nextAt = jCurrentTimeMillis;
         com.eyecare.app.Settings.put(this, "nextAt", java.lang.Long.valueOf(jCurrentTimeMillis));
         com.eyecare.app.Scheduler.schedule(this, jCurrentTimeMillis);
@@ -331,6 +350,49 @@ public class ReminderService extends android.app.Service {
     }
 
     private void tickNow(boolean manual) {
+        if (pendingCheck != null || ticking || Overlay.get().isShowing()) return;
+        Config cfg = Config.load(this, null);
+        if (!"usage".equals(cfg.fgSource) && (manual || !Config.inQuiet(cfg, System.currentTimeMillis()))
+                && ScreenState.skipReason(this) == null) {
+            Runnable timeout = new Runnable() {
+                @Override public void run() {
+                    if (pendingCheck != this) return;
+                    pendingCheck = null;
+                    Dbg.i(TAG, "foreground refresh timeout");
+                    finishCheck(manual, null);
+                }
+            };
+            pendingCheck = timeout;
+            if (A11yService.refreshForReminder(() -> {
+                if (pendingCheck != timeout) return;
+                pendingCheck = null;
+                h.removeCallbacks(timeout);
+                finishCheck(manual, A11yEvents.publishCurrent());
+            })) {
+                h.postDelayed(timeout, 600L);
+                return;
+            }
+            pendingCheck = null;
+        }
+        Foreground.Snap snapshot = Foreground.resolveSnap(this, cfg.fgSource);
+        if (snapshot != null && snapshot.src == Foreground.Src.A11Y_EVENT
+                && System.currentTimeMillis() - snapshot.at > 2500L
+                && !"a11y".equals(cfg.fgSource)) {
+            Foreground.Snap usage = Foreground.usageSnap(this);
+            snapshot = usage;
+        }
+        deliverTick(manual, snapshot);
+    }
+
+    private void finishCheck(boolean manual, Foreground.Snap fresh) {
+        Config cfg = Config.load(this, null);
+        if (!cfg.enabled || (!manual && cfg.nextAt > System.currentTimeMillis())) return;
+        if ("usage".equals(cfg.fgSource) || (fresh == null && !"a11y".equals(cfg.fgSource)))
+            fresh = Foreground.usageSnap(this);
+        deliverTick(manual, fresh);
+    }
+
+    private void deliverTick(boolean manual, Foreground.Snap fgSnap) {
         if (this.ticking) {
             android.util.Log.i(TAG, "tick skipped (busy)");
             return;
@@ -344,7 +406,7 @@ public class ReminderService extends android.app.Service {
         long jQuietEnd = com.eyecare.app.Config.quietEndAt(configLoad, jCurrentTimeMillis);
         if (!manual && jQuietEnd > 0L) {
             // 免打扰时段：完全不提醒，也不留记录；排到结束之后重新计时
-            long jNext = jQuietEnd + ((long) java.lang.Math.max(10, configLoad.interval)) * 1000L;
+            long jNext = Config.nextReminder(configLoad, jCurrentTimeMillis, configLoad.interval);
             configLoad.nextAt = jNext;
             com.eyecare.app.Settings.put(this, "nextAt", java.lang.Long.valueOf(jNext));
             com.eyecare.app.Scheduler.schedule(this, jNext);
@@ -356,22 +418,27 @@ public class ReminderService extends android.app.Service {
             recordSkip(configLoad, null, strSkipReason);
             return;
         }
-        com.eyecare.app.Foreground.Snap fgSnap =
-                com.eyecare.app.Foreground.resolveSnap(this, configLoad.fgSource);
+        Foreground.Snap usage = Foreground.usageSnap(this);
+        String usagePkg = usage == null ? null : usage.pkg;
+        if (!"a11y".equals(configLoad.fgSource) && (fgSnap == null || !fgSnap.eligible)
+                && Foreground.plausiblePkg(usagePkg) && A11yService.isAlive()) {
+            // A stale launcher snapshot must not override a verified active viewer.
+            android.view.accessibility.AccessibilityNodeInfo tg = A11yService.focusedRoot(usagePkg);
+            if (tg != null) {
+                tg.recycle();
+                fgSnap = usage;
+                Dbg.i(TAG, "foreground confirmed via usage + focused window");
+            }
+        }
         if (fgSnap == null || fgSnap.pkg == null || fgSnap.pkg.isEmpty()) {
             com.eyecare.app.FgRing.dump("miss", 60000L);
             recordSkip(configLoad, null, "no_foreground");
             return;
         }
         final java.lang.String strResolve = fgSnap.pkg;
-        boolean primaryHit = fgSnap.eligible
-                && com.eyecare.app.Config.inWhitelist(configLoad, strResolve);
-        boolean focusHit = false;
-        if (!fgSnap.pip && fgSnap.focusedPkg != null
-                && !fgSnap.focusedPkg.equals(strResolve)
-                && com.eyecare.app.Foreground.plausiblePkg(fgSnap.focusedPkg)) {
-            focusHit = com.eyecare.app.Config.inWhitelist(configLoad, fgSnap.focusedPkg);
-        }
+        int match = Config.quietMatch(configLoad, fgSnap);
+        boolean primaryHit = match == 1;
+        boolean focusHit = match == 2;
         boolean zInWhitelist = primaryHit || focusHit;
         java.lang.StringBuilder sb = new java.lang.StringBuilder("fg=");
         sb.append(strResolve);
@@ -394,12 +461,12 @@ public class ReminderService extends android.app.Service {
         sb.append(" [a11y=");
         sb.append(com.eyecare.app.Foreground.fromA11y());
         sb.append(" usage=");
-        sb.append(com.eyecare.app.Foreground.fromUsage(this));
+        sb.append(usagePkg);
         sb.append("]");
         com.eyecare.app.Dbg.i(TAG, sb.toString());
         if (zInWhitelist) {
             com.eyecare.app.FgRing.dump("whitelist", 300000L);
-            recordSkip(configLoad, strResolve, "whitelist");
+            recordSkip(configLoad, focusHit ? fgSnap.focusedPkg : strResolve, "whitelist");
             return;
         }
         if ("notify".equals(configLoad.mode)) {
@@ -433,6 +500,41 @@ public class ReminderService extends android.app.Service {
         final com.eyecare.app.Config cfgShow = configLoad;
         final String pkgShow = strResolve;
         final long tsShow = jCurrentTimeMillis;
+        if (configLoad.pauseMedia && TelegramVideo.supports(pkgShow)
+                && MediaGuard.available(this) && A11yService.isAlive()) {
+            boolean mixed = MediaGuard.hasBackgroundSession(this, pkgShow);
+            TelegramVideo t = new TelegramVideo(this, pkgShow, mixed);
+            telegram = t;
+            if (mixed) {
+                MediaGuard.snapshot(this);
+                MediaGuard.beginSessions(this, java.lang.Math.max(BK_MIN, configLoad.breakSec), t);
+            }
+            Runnable timeout = () -> {
+                if (telegram != t) return;
+                if (mixed) {
+                    t.cancelPreparation();
+                    showNow(cfgShow, pkgShow, tsShow);
+                    return;
+                }
+                finishTelegram();
+                showWithMedia(cfgShow, pkgShow, tsShow);
+            };
+            h.postDelayed(timeout, 4000);
+            t.prepare(h, () -> {
+                h.removeCallbacks(timeout);
+                if (telegram == t) showWithMedia(cfgShow, pkgShow, tsShow);
+            });
+            return;
+        }
+        showWithMedia(cfgShow, pkgShow, tsShow);
+    }
+
+    private void showWithMedia(Config configLoad, String pkgShow, long tsShow) {
+        Config cfgShow = configLoad;
+        if (telegram != null && telegram.handlesMedia()) {
+            showNow(cfgShow, pkgShow, tsShow);
+            return;
+        }
         // 先把提醒页交给 WindowManager，再启动媒体暂停：
         // 用户先看到页面，暂停动作随后发生；若浮窗被拒绝/秒关，ticking=false，绝不补启动。
         // 盖页之前先记一笔“当时有没有声音”：这类视频被全屏页面盖住会自己暂停，
@@ -485,6 +587,7 @@ public class ReminderService extends android.app.Service {
             @Override // com.eyecare.app.Overlay.Callback
             public void onFinish(boolean z, int i) {
                 com.eyecare.app.ReminderService.this.ticking = false;
+                finishTelegram();
                 com.eyecare.app.MediaGuard.end();
                 com.eyecare.app.HistRow histRow3 = new com.eyecare.app.HistRow();
                 histRow3.ts = jCurrentTimeMillis;
@@ -495,7 +598,8 @@ public class ReminderService extends android.app.Service {
                 histRow3.earlyExit = z;
                 com.eyecare.app.History.get(com.eyecare.app.ReminderService.this).insert(histRow3);
                 long jCurrentTimeMillis2 = java.lang.System.currentTimeMillis();
-                long jMax = (((long) java.lang.Math.max(com.eyecare.app.ReminderService.INT_MIN, com.eyecare.app.Config.load(com.eyecare.app.ReminderService.this, null).interval)) * 1000) + jCurrentTimeMillis2;
+                Config current = Config.load(ReminderService.this, null);
+                long jMax = Config.nextReminder(current, jCurrentTimeMillis2, current.interval);
                 com.eyecare.app.Settings.put(com.eyecare.app.ReminderService.this, "lastTick", java.lang.Long.valueOf(jCurrentTimeMillis2), "nextAt", java.lang.Long.valueOf(jMax), "breakStart", 0L);
                 com.eyecare.app.Scheduler.schedule(com.eyecare.app.ReminderService.this, jMax);
                 com.eyecare.app.ReminderService reminderService = com.eyecare.app.ReminderService.this;
@@ -510,6 +614,7 @@ public class ReminderService extends android.app.Service {
         })) {
             android.util.Log.w(TAG, "overlay rejected -> rollback");
             this.ticking = false;
+            finishTelegram();
             com.eyecare.app.MediaGuard.end();
             com.eyecare.app.Settings.put(this, "breakStart", 0L);
             markTicked(com.eyecare.app.Config.load(this, null));
@@ -558,6 +663,7 @@ public class ReminderService extends android.app.Service {
         }
         long jCurrentTimeMillis = java.lang.System.currentTimeMillis();
         long jMax = java.lang.Math.max(15000 + jCurrentTimeMillis, configLoad.nextAt > 0 ? configLoad.nextAt + (((long) i2) * 1000) : jCurrentTimeMillis + (((long) iMax2) * 1000));
+        jMax = Config.reminderAt(configLoad, jCurrentTimeMillis, jMax, iMax2);
         com.eyecare.app.Settings.put(this, "intervalSec", java.lang.Integer.valueOf(iMax2), "interval", java.lang.Integer.valueOf(java.lang.Math.max(1, iMax2 / 60)), "nextAt", java.lang.Long.valueOf(jMax));
         com.eyecare.app.Scheduler.schedule(this, jMax);
         updateNoti(com.eyecare.app.Config.load(this, null));
@@ -568,7 +674,7 @@ public class ReminderService extends android.app.Service {
     /* JADX INFO: Access modifiers changed from: private */
     public void markTicked(com.eyecare.app.Config config) {
         long jCurrentTimeMillis = java.lang.System.currentTimeMillis();
-        long jMax = (((long) java.lang.Math.max(INT_MIN, config.interval)) * 1000) + jCurrentTimeMillis;
+        long jMax = Config.nextReminder(config, jCurrentTimeMillis, config.interval);
         config.lastTick = jCurrentTimeMillis;
         config.nextAt = jMax;
         com.eyecare.app.Settings.put(this, "lastTick", java.lang.Long.valueOf(jCurrentTimeMillis), "nextAt", java.lang.Long.valueOf(jMax));
@@ -727,7 +833,9 @@ public class ReminderService extends android.app.Service {
     @Override // android.app.Service
     public void onDestroy() {
         running = false;
+        pendingCheck = null;
         try { com.eyecare.app.Scheduler.cancelWatchdog(this); } catch (java.lang.Throwable ignored) { }
+        finishTelegram();
         this.h.removeCallbacksAndMessages(null);
         com.eyecare.app.Overlay.get().dismissEarly();
         // 服务被系统回收时也必须把这一轮暂停的媒体放回去，不能留成永久暂停。

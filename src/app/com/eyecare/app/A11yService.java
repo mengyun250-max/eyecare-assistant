@@ -48,6 +48,13 @@ public class A11yService extends AccessibilityService {
         return alive;
     }
 
+    static boolean refreshForReminder(Runnable ready) {
+        A11yService service = INSTANCE;
+        if (!alive || service == null || !A11yCaps.full()) return false;
+        WindowLedger.beforeTick(service, ready);
+        return true;
+    }
+
     static boolean isAttached() {
         return attached;
     }
@@ -67,7 +74,7 @@ public class A11yService extends AccessibilityService {
         Dbg.i(TAG, "connected");
         A11yCaps.onConnected(this);
         Foreground.onServiceReady();
-        WindowLedger.refresh(this);
+        WindowLedger.refreshAsync(this, A11yEvents::publishCurrent);
         ReminderService.ensureRunning(this);
     }
 
@@ -124,7 +131,6 @@ public class A11yService extends AccessibilityService {
                 if (sb.length() > 0) sb.append(';');
                 CharSequence p = null;
                 int kids = -1;
-                String labels = "";
                 AccessibilityNodeInfo root = w.getRoot();
                 if (root != null) {
                     try {
@@ -137,50 +143,14 @@ public class A11yService extends AccessibilityService {
                     } catch (Throwable ignored) {
                         // ignore
                     }
-                    labels = quickLabels(root);
+                    root.recycle();
                 }
                 sb.append(w.getType()).append(':').append(shortPkg(p)).append(":n=").append(kids);
-                if (!labels.isEmpty()) sb.append(":[").append(labels).append(']');
             }
         } catch (Throwable t) {
             sb.append("err=").append(t);
         }
         return sb.toString();
-    }
-
-    private static String quickLabels(AccessibilityNodeInfo root) {
-        StringBuilder sb = new StringBuilder();
-        walkLabels(root, 0, new int[]{0}, sb);
-        return sb.toString();
-    }
-
-    private static void walkLabels(AccessibilityNodeInfo n, int depth, int[] budget, StringBuilder sb) {
-        if (n == null || depth > 6 || budget[0] > 120 || sb.length() > 90) return;
-        budget[0]++;
-        try {
-            if (n.isVisibleToUser()) {
-                String s = labelOf(n);
-                if (!s.isEmpty() && s.length() < 24 && sb.indexOf(s) < 0) {
-                    if (sb.length() > 0) sb.append('/');
-                    sb.append(s);
-                }
-            }
-        } catch (Throwable ignored) {
-            // ignore
-        }
-        int c;
-        try {
-            c = n.getChildCount();
-        } catch (Throwable t) {
-            return;
-        }
-        for (int i = 0; i < c && sb.length() < 90; i++) {
-            try {
-                walkLabels(n.getChild(i), depth + 1, budget, sb);
-            } catch (Throwable ignored) {
-                // ignore
-            }
-        }
     }
 
     private static String shortPkg(CharSequence p) {
@@ -194,7 +164,7 @@ public class A11yService extends AccessibilityService {
      * 唯一播放控件：恰好一个可点祖先时点它；有暂停控件说明已经在播；
      * 0 个或多个一律不动。
      */
-    static int clickPlayUnique(String pkg) {
+    static int clickPlayUnique(String pkg, java.util.function.BooleanSupplier allowed) {
         A11yService s = INSTANCE;
         if (s == null || pkg == null || pkg.isEmpty()) return CLICK_NONE;
         if (hasPauseLabel(pkg)) return CLICK_ALREADY;
@@ -207,11 +177,12 @@ public class A11yService extends AccessibilityService {
         AccessibilityNodeInfo node = cands.iterator().next();
         // 点击策略：先试节点/可点祖先的 ACTION_CLICK；点不动就用手势点
         // 这个“播放”控件自己的屏幕范围中心（不是窗口中心，也不是盲点）。
+        if (!allowed.getAsBoolean() || !isCurrentPlay(pkg, node)) return CLICK_NONE;
         if (tryNodeClick(node)) {
             Dbg.i(TAG, "a11y-play clicked pkg=" + pkg);
             return CLICK_OK;
         }
-        if (tapNodeCenter(pkg, node)) {
+        if (tapNodeCenter(pkg, node, allowed)) {
             Dbg.i(TAG, "a11y-play gesture pkg=" + pkg);
             return CLICK_OK;
         }
@@ -264,7 +235,8 @@ public class A11yService extends AccessibilityService {
      * 手势点击节点自己的屏幕范围中心（clip 到屏幕内）。只在节点点击失败时使用；
      * 目标必须仍是这个“播放”控件，避免点到别处。
      */
-    private static boolean tapNodeCenter(String pkg, AccessibilityNodeInfo node) {
+    private static boolean tapNodeCenter(String pkg, AccessibilityNodeInfo node,
+                                         java.util.function.BooleanSupplier allowed) {
         final Rect r = new Rect();
         try {
             node.getBoundsInScreen(r);
@@ -277,39 +249,88 @@ public class A11yService extends AccessibilityService {
         DisplayMetrics dm = s.getResources().getDisplayMetrics();
         int cx = Math.min(Math.max(r.centerX(), 0), dm.widthPixels - 1);
         int cy = Math.min(Math.max(r.centerY(), 0), dm.heightPixels - 1);
-        return tapPoint(pkg, cx, cy, "node");
+        return tapChecked(pkg, cx, cy, "node", () -> {
+            if (!allowed.getAsBoolean() || !isCurrentPlay(pkg, node)) return false;
+            Rect current = new Rect();
+            node.getBoundsInScreen(current);
+            return current.equals(r) && current.contains(cx, cy);
+        });
     }
 
-    /** 暂停后记住唯一“播放”控件的屏幕中心；恢复时直接点这里，不用重新扫描。 */
-    static int[] playControlCenter(String pkg) {
-        A11yService s = INSTANCE;
-        if (s == null || pkg == null) return null;
-        Set<AccessibilityNodeInfo> c = findCandidates(pkg);
-        if (c.size() != 1) return null;
-        Rect r = new Rect();
+    private static boolean isCurrentPlay(String pkg, AccessibilityNodeInfo node) {
+        AccessibilityNodeInfo root = focusedRoot(pkg);
+        if (root == null) return false;
         try {
-            c.iterator().next().getBoundsInScreen(r);
-        } catch (Throwable t) {
-            return null;
+            return root.getWindowId() == node.getWindowId() && node.refresh()
+                    && pkgMatches(node, pkg) && node.isVisibleToUser() && node.isEnabled()
+                    && isPlayLabel(node);
+        } finally {
+            root.recycle();
         }
-        if (r.isEmpty()) return null;
+    }
+
+    // PhotoViewer uses LAST_APPLICATION_WINDOW (99), exposed as -1 on vivo.
+    // Require the actual window root package, never just the usage history.
+    static int telegramViewer(String pkg, Rect out) {
+        A11yService s = INSTANCE;
+        if (s == null || !TelegramVideo.supports(pkg)) return -1;
         DisplayMetrics dm = s.getResources().getDisplayMetrics();
-        return new int[]{Math.min(Math.max(r.centerX(), 0), dm.widthPixels - 1),
-                Math.min(Math.max(r.centerY(), 0), dm.heightPixels - 1)};
+        for (AccessibilityWindowInfo w : s.getWindows()) {
+            if (w == null || w.getType() != -1 || !w.isActive() || !w.isFocused()
+                    || (android.os.Build.VERSION.SDK_INT >= 30 && w.getDisplayId() != 0)
+                    || (android.os.Build.VERSION.SDK_INT >= 26 && w.isInPictureInPictureMode())) continue;
+            Rect b = new Rect();
+            w.getBoundsInScreen(b);
+            if (b.left != 0 || b.top != 0 || b.width() < dm.widthPixels * .9f
+                    || b.height() < dm.heightPixels * .9f) continue;
+            AccessibilityNodeInfo root = w.getRoot();
+            if (root == null) continue;
+            try {
+                if (!pkgMatches(root, pkg)) continue;
+                out.set(b);
+                return w.getId();
+            } finally {
+                root.recycle();
+            }
+        }
+        return -1;
     }
 
-    /** 恢复快路径：按暂停时记下的屏幕坐标直接点一次。 */
-    static boolean tapAt(String pkg, int cx, int cy) {
-        return tapPoint(pkg, cx, cy, "snapshot");
+    static AccessibilityNodeInfo focusedRoot(String pkg) {
+        A11yService s = INSTANCE;
+        if (s == null || android.os.Build.VERSION.SDK_INT < 24) return null;
+        AccessibilityNodeInfo root = s.getRootInActiveWindow();
+        if (root == null) return null;
+        AccessibilityWindowInfo w = root.getWindow();
+        try {
+            if (pkgMatches(root, pkg) && w != null && w.isActive() && w.isFocused()
+                    && (android.os.Build.VERSION.SDK_INT < 30 || w.getDisplayId() == 0)
+                    && (android.os.Build.VERSION.SDK_INT < 26 || !w.isInPictureInPictureMode())) {
+                if (w.getType() == AccessibilityWindowInfo.TYPE_APPLICATION) return root;
+                if (w.getType() == -1 && TelegramVideo.supports(pkg)) {
+                    Rect rect = new Rect();
+                    w.getBoundsInScreen(rect);
+                    DisplayMetrics dm = s.getResources().getDisplayMetrics();
+                    if (rect.width() >= dm.widthPixels * .9f
+                            && rect.height() >= dm.heightPixels * .8f) return root;
+                }
+            }
+            root.recycle();
+            return null;
+        } finally {
+            if (w != null) w.recycle();
+        }
     }
 
-    private static boolean tapPoint(String pkg, final int cx, final int cy, final String why) {
+    static boolean tapChecked(String pkg, int cx, int cy, String why,
+                              java.util.function.BooleanSupplier allowed) {
         final A11yService s = INSTANCE;
         if (s == null) return false;
+        final long deadline = SystemClock.uptimeMillis() + 300L;
         Path path = new Path();
         path.moveTo(cx, cy);
         final GestureDescription g = new GestureDescription.Builder()
-                .addStroke(new GestureDescription.StrokeDescription(path, 0L, 60L))
+                .addStroke(new GestureDescription.StrokeDescription(path, 0L, "telegram".equals(why) ? 32L : 60L))
                 .build();
         final CountDownLatch latch = new CountDownLatch(1);
         final boolean[] done = new boolean[1];
@@ -317,7 +338,11 @@ public class A11yService extends AccessibilityService {
             @Override
             public void run() {
                 try {
-                    s.dispatchGesture(g, new GestureResultCallback() {
+                    if (allowed != null && (SystemClock.uptimeMillis() > deadline || !allowed.getAsBoolean())) {
+                        latch.countDown();
+                        return;
+                    }
+                    if (!s.dispatchGesture(g, new GestureResultCallback() {
                         @Override
                         public void onCompleted(GestureDescription d) {
                             done[0] = true;
@@ -328,7 +353,7 @@ public class A11yService extends AccessibilityService {
                         public void onCancelled(GestureDescription d) {
                             latch.countDown();
                         }
-                    }, null);
+                    }, null)) latch.countDown();
                 } catch (Throwable t) {
                     latch.countDown();
                 }
@@ -340,7 +365,7 @@ public class A11yService extends AccessibilityService {
             Thread.currentThread().interrupt();
         }
         Dbg.i(TAG, "a11y-play gesture-press pkg=" + pkg + " at=" + cx + "," + cy
-                + " why=" + why + " ok=" + done[0] + " caps=" + s.getServiceInfo().getCapabilities());
+                + " why=" + why + " ok=" + done[0]);
         return done[0];
     }
 
@@ -454,8 +479,9 @@ public class A11yService extends AccessibilityService {
     private static boolean isPlayLabel(AccessibilityNodeInfo n) {
         String s = labelOf(n);
         if (s.isEmpty() || s.contains("暂停")) return false;
-        return s.equals("播放") || s.contains("继续播放")
-                || s.equalsIgnoreCase("play") || s.contains("Play");
+        return MediaGuardCore.playLabel(s) || (n.getText() != null && n.getContentDescription() != null
+                && n.getText().toString().contentEquals(n.getContentDescription())
+                && MediaGuardCore.playLabel(n.getText().toString()));
     }
 
     private static boolean isPauseLabel(AccessibilityNodeInfo n) {

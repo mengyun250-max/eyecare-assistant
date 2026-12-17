@@ -270,7 +270,20 @@ class Config {
     /** 诊断用：哪些层有独立记录 */
     static String dumpLayouts(Context c) { return Layout.dump(c); }
 
-    /** 这个前台应用是不是在免打扰名单里（含分身/多开包名） */
+    // Keep the existing deadline unless it or the current time falls inside quiet hours.
+    static long reminderAt(Config c, long now, long due, int seconds) {
+        long end = quietEndAt(c, now);
+        long step = Math.max(10, seconds) * 1000L;
+        if (end > 0) due = end + step;
+        // If the next interval also lands in quiet hours, tickNow checks again.
+        end = quietEndAt(c, due);
+        return end == 0 ? due : end + step;
+    }
+
+    static long nextReminder(Config c, long now, int seconds) {
+        return reminderAt(c, now, now + Math.max(10, seconds) * 1000L, seconds);
+    }
+
     /** 现在是否落在免打扰时段里；开始 == 结束 视为没设 */
     static boolean inQuiet(Config c, long now) {
         if (c == null || !c.quietOn || c.quietStart == c.quietEnd) return false;
@@ -360,6 +373,19 @@ class Config {
         Calendar cal = Calendar.getInstance();
         cal.setTimeInMillis(ts);
         return cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE);
+    }
+
+    // 1 = primary, 2 = focused non-PiP window.
+    static int quietMatch(Config cfg, Foreground.Snap snap) {
+        if (snap == null) return 0;
+        if (snap.eligible && inWhitelist(cfg, snap.pkg)) return 1;
+        return !snap.pip && Foreground.plausiblePkg(snap.focusedPkg)
+                && inWhitelist(cfg, snap.focusedPkg) ? 2 : 0;
+    }
+
+    static boolean fallbackAllowed(Config cfg, long now, Foreground.Snap snap) {
+        return !inQuiet(cfg, now) && snap != null && snap.eligible
+                && quietMatch(cfg, snap) == 0;
     }
 
     static boolean inWhitelist(Config cfg, String fgPkg) {
@@ -1294,7 +1320,15 @@ class History extends SQLiteOpenHelper {
             android.content.SharedPreferences p = Settings.prefs(c);
             long start = p.getLong("quietHistStart", 0L);
             long end = p.getLong("quietHistEnd", 0L);
+            if (qe > 0L && start > 0L && end > 0L && end <= qe - quietSpanMs(cfg)) {
+                // The service slept through the gap between two separate windows.
+                finishQuiet(c, start, end);
+                start = 0L;
+            }
             if (qe > 0L) {
+                if (start > 0L && end != qe) {
+                    Settings.put(c, "quietHistEnd", qe);
+                }
                 if (start <= 0L) {
                     long span = quietSpanMs(cfg);
                     if (span > 0L) {
@@ -1308,19 +1342,20 @@ class History extends SQLiteOpenHelper {
                 return;
             }
             if (start > 0L && end > 0L) {
-                long st = Math.min(end, now);
-                if (st > start) {
-                    HistRow r = new HistRow();
-                    r.ts = start;
-                    r.label = "免打扰";
-                    r.status = "quiet";
-                    r.reason = "quiet";
-                    r.breakSec = (int) Math.max(0L, Math.min(86400L, (st - start) / 1000L));
-                    get(c).insert(r);
-                }
+                finishQuiet(c, start, Math.min(end, now));
                 Settings.put(c, "quietHistStart", 0L, "quietHistEnd", 0L);
             }
         } catch (Throwable ignored) { }
+    }
+
+    private static void finishQuiet(Context c, long start, long end) {
+        if (end <= start) return;
+        HistRow row = new HistRow();
+        row.ts = start;
+        row.label = "免打扰";
+        row.status = row.reason = "quiet";
+        row.breakSec = (int) Math.min(86400L, (end - start) / 1000L);
+        get(c).insert(row);
     }
 
     int countSkippedUnknown(List<HistRow> rows) {
@@ -1345,7 +1380,7 @@ class ScreenState {
 
 /** 前台应用状态：无障碍台账优先，使用情况只做低置信度兜底。 */
 class Foreground {
-    /** 来源：台账/事件、使用记录。使用记录只用于诊断，不参与跳过与暂停目标。 */
+    /** 来源：台账/事件、使用记录。使用记录在无可靠窗口时兜底。 */
     enum Src { A11Y_TOP, A11Y_EVENT, USAGE_RESUMED }
 
     static final class Snap {
@@ -1672,7 +1707,7 @@ class Foreground {
     private static boolean shellLike(String p) {
         if (p == null) return true;
         String l = p.toLowerCase(java.util.Locale.ROOT);
-        return l.contains("launcher") || l.contains("systemui")
+        return launcherLike(p) || l.contains("systemui")
                 || l.contains("packageinstaller") || l.contains("permissioncontroller")
                 || l.contains("multiwindow") || l.contains("smartmulti")
                 || l.contains("notification") || l.contains("toast");

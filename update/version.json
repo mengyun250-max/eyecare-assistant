@@ -1,13 +1,13 @@
 {
-  "code": 787,
-  "name": "2.13.365",
-  "size": 909613,
-  "sha256": "88f5823a82a9592328cb977c08f3a91cb71b2af2bfd37d3158bc0e90d69e7a42",
-  "notes": "· 护眼背景组件顺序模式与主页背景同步，统一显示“第 X / N 张”\n· 护眼背景、护眼节奏、护眼助手三个组件均新增选择器示例预览图（含深色样式）\n· 背景组件位图上限提升至 100MB，按组件实际显示尺寸高清解码",
+  "code": 797,
+  "name": "2.13.375",
+  "size": 921903,
+  "sha256": "48bf3b1fb6a87ff3be8e6a843340c56c165962ed4cf9571a0dffebb96703e086",
+  "notes": "· 支持 Telegram 全屏视频与后台音乐同时暂停，休息结束后分别核对播放状态再恢复。\n· 提醒前重新识别前台应用，改进横竖屏切换、左右分屏与画中画判断。\n· 备用通知遵守免打扰设置，修正跨天排期和免打扰历史记录。",
   "apk": [
-    "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_787.apk",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_787.apk",
-    "https://cdn.jsdelivr.net/gh/mengyun250-max/eyecare-assistant@main/update/eye_care_usage_787.apk"
+    "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_797.apk",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_797.apk",
+    "https://cdn.jsdelivr.net/gh/mengyun250-max/eyecare-assistant@main/update/eye_care_usage_797.apk"
   ],
-  "url": "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_787.apk"
+  "url": "https://raw.githubusercontent.com/mengyun250-max/eyecare-assistant/main/update/eye_care_usage_797.apk"
 }

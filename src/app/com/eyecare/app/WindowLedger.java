@@ -14,9 +14,7 @@ import android.view.accessibility.AccessibilityWindowInfo;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -77,7 +75,10 @@ final class WindowLedger {
         }
 
         boolean isApp() {
-            return type == AccessibilityWindowInfo.TYPE_APPLICATION;
+            // Vivo reports Telegram PhotoViewer as -1 even when active and focused.
+            return type == AccessibilityWindowInfo.TYPE_APPLICATION
+                    || (type == -1 && TelegramVideo.supports(pkg) && active && focused
+                        && display == 0 && full && !pip);
         }
 
         String sizeText() {
@@ -85,74 +86,65 @@ final class WindowLedger {
         }
     }
 
-    private static final Object L = new Object();
     private static volatile List<Win> wins = Collections.emptyList();
     private static volatile long at = SystemClock.uptimeMillis() - 60000L;
-    private static volatile int dispW;
-    private static volatile int dispH;
-    private static final Map<Integer, String> hintPkg = new HashMap<Integer, String>();
-    private static final Map<Integer, String> hintCls = new HashMap<Integer, String>();
     private static final ExecutorService REFRESH_IO = Executors.newSingleThreadExecutor();
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
-    private static volatile boolean refreshing;
+    // Main-thread ownership. Events arriving during a read need one subsequent read.
+    private static int generation;
+    private static boolean refreshing;
+    private static Runnable latestEvent;
+    private static Runnable pendingTick;
 
     static boolean stale(long maxMs) {
         return SystemClock.uptimeMillis() - at > maxMs;
     }
 
-    static void refreshAsync(final AccessibilityService svc, final Runnable onDone) {
-        if (refreshing) {
-            if (onDone != null) MAIN.post(onDone);
-            return;
-        }
+    static void refreshAsync(AccessibilityService svc, Runnable event) {
+        latestEvent = event;
+        drain(svc);
+    }
+
+    static void beforeTick(AccessibilityService svc, Runnable tick) {
+        pendingTick = tick;
+        drain(svc);
+    }
+
+    private static void drain(AccessibilityService svc) {
+        if (refreshing || (latestEvent == null && pendingTick == null)) return;
         refreshing = true;
-        REFRESH_IO.execute(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    refresh(svc);
-                } finally {
-                    refreshing = false;
-                }
-                if (onDone != null) MAIN.post(onDone);
-            }
+        final int epoch = generation;
+        final Runnable event = latestEvent, tick = pendingTick;
+        latestEvent = pendingTick = null;
+        REFRESH_IO.execute(() -> {
+            List<Win> result = readWindows(svc);
+            MAIN.post(() -> {
+                if (epoch != generation) return;
+                wins = result;
+                at = SystemClock.uptimeMillis();
+                refreshing = false;
+                if (event != null) event.run();
+                if (tick != null) tick.run();
+                drain(svc);
+            });
         });
     }
 
-    private WindowLedger() {
-    }
-
-    static void hint(int windowId, String pkg, String cls) {
-        if (windowId < 0 || pkg == null) return;
-        synchronized (L) {
-            hintPkg.put(Integer.valueOf(windowId), pkg);
-            if (cls != null) hintCls.put(Integer.valueOf(windowId), cls);
-        }
-    }
-
     static void reset() {
-        synchronized (L) {
-            wins = Collections.emptyList();
-            at = SystemClock.uptimeMillis() - 60000L;
-            hintPkg.clear();
-            hintCls.clear();
-        }
+        generation++;
+        latestEvent = pendingTick = null;
+        refreshing = false;
+        wins = Collections.emptyList();
+        at = SystemClock.uptimeMillis() - 60000L;
     }
 
-    static void refreshIfStale(AccessibilityService svc, long maxMs) {
-        if (SystemClock.uptimeMillis() - at > maxMs) refresh(svc);
+    static boolean pane(boolean full, float wr, float hr) {
+        return !full && ((wr >= .9f && hr >= .35f) || (hr >= .8f && wr >= .35f));
     }
 
-    static void refresh(AccessibilityService svc) {
-        int dw = dispW;
-        int dh = dispH;
-        if (dw <= 0 || dh <= 0 || at < 0) {
-            int[] size = readDisplay(svc);
-            dw = size[0];
-            dh = size[1];
-            dispW = dw;
-            dispH = dh;
-        }
+    private static List<Win> readWindows(AccessibilityService svc) {
+        int[] size = readDisplay(svc);
+        int dw = size[0], dh = size[1];
         List<Win> out = new ArrayList<Win>(6);
         try {
             List<AccessibilityWindowInfo> list = svc == null ? null : svc.getWindows();
@@ -165,18 +157,17 @@ final class WindowLedger {
                     String pkg = null;
                     String cls = null;
                     try {
-                        boolean needRoot = w.isActive() || w.isFocused() || i < 3;
+                        boolean needRoot = w.isActive() || w.isFocused()
+                                || w.getType() == AccessibilityWindowInfo.TYPE_APPLICATION;
                         AccessibilityNodeInfo root = needRoot ? w.getRoot() : null;
-                        if (root != null) {
+                        if (root != null) try {
                             CharSequence p = root.getPackageName();
                             if (p != null) pkg = p.toString();
                             CharSequence c = root.getClassName();
                             if (c != null) cls = c.toString();
-                        }
+                        } finally { root.recycle(); }
                     } catch (Throwable ignored) {
                     }
-                    if (pkg == null) pkg = lookup(hintPkg, id);
-                    if (cls == null) cls = lookup(hintCls, id);
                     int display = 0;
                     if (Build.VERSION.SDK_INT >= 30) {
                         try {
@@ -194,7 +185,7 @@ final class WindowLedger {
                     float hr = valid && dh > 0 ? rect.height() / (float) dh : 0f;
                     float ar = wr * hr;
                     boolean full = valid && wr >= 0.9f && hr >= 0.8f && ar >= 0.75f;
-                    boolean pane = valid && !full && wr >= 0.9f && hr >= 0.35f;
+                    boolean pane = valid && pane(full, wr, hr);
                     boolean small = !full && !pane;
                     boolean pip = false;
                     if (Build.VERSION.SDK_INT >= 26) {
@@ -211,8 +202,7 @@ final class WindowLedger {
         } catch (Throwable t) {
             Dbg.w("eyecare-fg", "ledger refresh failed: " + t);
         }
-        wins = out;
-        at = SystemClock.uptimeMillis();
+        return out;
     }
 
     private static int[] readDisplay(AccessibilityService svc) {
@@ -268,27 +258,27 @@ final class WindowLedger {
         Win full = null;
         List<Win> panes = new ArrayList<Win>(2);
         for (Win w : list) {
-            if (!w.isApp() || w.display != 0 || !w.valid) continue;
+            if (!w.isApp() || w.display != 0 || !w.valid || w.pip) continue;
             if (w.full && (full == null || w.ar > full.ar
                     || (Math.abs(w.ar - full.ar) < 0.001f && w.layer > full.layer))) {
                 full = w;
             }
             if (w.pane) panes.add(w);
         }
-        if (focus != null && focus.full) return focus;
+        if (focus != null && !focus.pip && focus.full) return focus;
         if (full != null) return full;
         if (panes.size() >= 2 && splitArea(panes) >= 0.8f) {
-            if (focus != null && focus.pane) return focus;
+            if (focus != null && !focus.pip && focus.pane) return focus;
             return largest(panes);
         }
-        if (focus != null) return focus;
+        if (focus != null && !focus.pip && focus.valid) return focus;
         return largestApp(list);
     }
 
     static boolean split() {
         List<Win> panes = new ArrayList<Win>(2);
         for (Win w : wins) {
-            if (w.isApp() && w.display == 0 && w.valid && w.pane) panes.add(w);
+            if (w.isApp() && w.display == 0 && w.valid && !w.pip && w.pane) panes.add(w);
         }
         return panes.size() >= 2 && splitArea(panes) >= 0.8f;
     }
@@ -329,9 +319,13 @@ final class WindowLedger {
     }
 
     private static float splitArea(List<Win> panes) {
-        float sum = 0f;
-        for (Win w : panes) sum += w.ar;
-        return sum;
+        float best = 0f;
+        for (Win a : panes) for (Win b : panes) {
+            if (a == b) continue;
+            if (a.r <= b.l || b.r <= a.l || a.b <= b.t || b.b <= a.t)
+                best = Math.max(best, a.ar + b.ar);
+        }
+        return best;
     }
 
     private static Win largest(List<Win> candidates) {
@@ -347,7 +341,7 @@ final class WindowLedger {
     private static Win largestApp(List<Win> list) {
         Win best = null;
         for (Win w : list) {
-            if (!w.isApp() || w.display != 0 || !w.valid) continue;
+            if (!w.isApp() || w.display != 0 || !w.valid || w.pip) continue;
             if (best == null || w.ar > best.ar || (Math.abs(w.ar - best.ar) < 0.001f && w.layer > best.layer)) {
                 best = w;
             }
@@ -355,9 +349,4 @@ final class WindowLedger {
         return best;
     }
 
-    private static String lookup(Map<Integer, String> map, int id) {
-        synchronized (L) {
-            return map.get(Integer.valueOf(id));
-        }
-    }
 }

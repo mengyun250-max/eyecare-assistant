@@ -1164,13 +1164,8 @@ public class MainActivity extends Activity {
         Config c = Config.load(this, null);
         long now = System.currentTimeMillis();
         if (c.enabled && !Overlay.get().isShowing()) {
-            long step = (long) Math.max(10, c.interval) * 1000L;
-            long next = now + step;
-            long qe = Config.quietEndAt(c, now);
-            if (qe > 0L) {
-                next = qe + step;
-            }
-            put("nextAt", next);
+            long next = Config.nextReminder(c, now, c.interval);
+            put("lastTick", 0L, "nextAt", next);
             ReminderService.start(this);
             Scheduler.schedule(this, next);
         }
@@ -1979,7 +1974,7 @@ public class MainActivity extends Activity {
             put("intervalSec", iv, "interval", Math.max(1, iv / 60));
             return;
         }
-        long next = System.currentTimeMillis() + iv * 1000L;
+        long next = Config.nextReminder(Config.load(this, null), System.currentTimeMillis(), iv);
         put("intervalSec", iv, "interval", Math.max(1, iv / 60), "lastTick", 0L, "nextAt", next);
         if (Config.load(this, null).enabled) Scheduler.schedule(this, next);
     }
@@ -8628,11 +8623,12 @@ public class MainActivity extends Activity {
         heroRow.addView(sw("护眼提醒", cfg.enabled, new android.widget.CompoundButton.OnCheckedChangeListener() {
             @Override public void onCheckedChanged(android.widget.CompoundButton b, boolean v) {
                 put("enabled", v);
-                if (v) put("lastTick", 0L, "nextAt", 0L);
                 if (v) {
+                    Config active = Config.load(MainActivity.this, null);
+                    long next = Config.nextReminder(active, System.currentTimeMillis(), active.interval);
+                    put("lastTick", 0L, "nextAt", next);
                     ReminderService.start(MainActivity.this);
-                    Scheduler.schedule(MainActivity.this, System.currentTimeMillis()
-                            + Math.max(10, Config.load(MainActivity.this, null).interval) * 1000L);
+                    Scheduler.schedule(MainActivity.this, next);
                     try { com.eyecare.app.usage.UsageEngine.syncArchiveAsync(MainActivity.this); } catch (Throwable ignored) { }
                 } else {
                     ReminderService.stop(MainActivity.this);

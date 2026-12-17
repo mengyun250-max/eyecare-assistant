@@ -64,6 +64,9 @@ final class MediaGuardCore {
         final int source;
         /** 暂停确认那一刻是否找到唯一的“播放”节点；false 表示只暂停、不恢复。 */
         final boolean resumeReady;
+        // In-process identity only. Never serialize Android session handles or track IDs.
+        final Object token;
+        final String mediaId;
 
         Owned(String pkg, long position, long updated, long atMs, int round) {
             this(pkg, position, updated, atMs, round, SRC_SESSION, false);
@@ -71,6 +74,13 @@ final class MediaGuardCore {
 
         Owned(String pkg, long position, long updated, long atMs, int round,
               int source, boolean resumeReady) {
+            this(pkg, position, updated, atMs, round, source, resumeReady, null, null);
+        }
+
+        Owned(String pkg, long position, long updated, long atMs, int round,
+              int source, boolean resumeReady, Object token, String mediaId) {
+            this.token = token;
+            this.mediaId = mediaId;
             this.pkg = pkg == null ? "" : pkg;
             this.position = position;
             this.updated = updated;
@@ -92,7 +102,16 @@ final class MediaGuardCore {
         final long position;
         final long updated;
 
+        final Object token;
+        final String mediaId;
+
         Fp(String pkg, int state, long position, long updated) {
+            this(pkg, state, position, updated, null, null);
+        }
+
+        Fp(String pkg, int state, long position, long updated, Object token, String mediaId) {
+            this.token = token;
+            this.mediaId = mediaId;
             this.pkg = pkg == null ? "" : pkg;
             this.state = state;
             this.position = position;
@@ -108,13 +127,7 @@ final class MediaGuardCore {
      * 三个条件缺一不可：暂停态、位置一致、最后更新时间一致。
      */
     static boolean ownedByUs(Owned o, Fp now) {
-        if (o == null || now == null) return false;
-        if (!o.pkg.equals(now.pkg)) return false;
-        if (now.state != STATE_PAUSED) return false;
-        if (now.updated != o.updated) return false;
-        long d = now.position - o.position;
-        if (d < 0) d = -d;
-        return d <= POS_TOLERANCE_MS;
+        return now != null && now.state == STATE_PAUSED && resumeMatch(o, now);
     }
 
     /**
@@ -124,20 +137,21 @@ final class MediaGuardCore {
      */
     static boolean resumeMatch(Owned o, Fp now) {
         if (o == null || now == null) return false;
-        if (!o.pkg.equals(now.pkg)) return false;
+        if (!o.pkg.equals(now.pkg) || o.keyPaused() || o.updated == AUDIO_ONLY) return false;
+        if (o.token != null && !o.token.equals(now.token)) return false;
+        if (o.mediaId != null && !o.mediaId.equals(now.mediaId)) return false;
         if (now.state != STATE_PAUSED && now.state != STATE_STOPPED
                 && now.state != STATE_NONE) return false;
         if (now.updated != o.updated) return false;
-        long d = now.position - o.position;
-        if (d < 0) d = -d;
-        return d <= POS_TOLERANCE_MS;
+        if (now.position < 0 || o.position < 0) return now.position == o.position;
+        return Math.abs(now.position - o.position) <= POS_TOLERANCE_MS;
     }
 
     /** 同一轮里被再次看到仍是我们暂停的会话：保留名册，不重复发暂停、也不恢复。 */
     static Owned adopt(Owned o, Fp now) {
         if (!ownedByUs(o, now)) return null;
         return new Owned(o.pkg, now.position, now.updated, o.atMs, o.round,
-                o.source, o.resumeReady);
+                o.source, o.resumeReady, o.token, o.mediaId);
     }
 
     /**
@@ -181,6 +195,7 @@ final class MediaGuardCore {
             if (f.length < 5) continue;
             try {
                 int src = f.length >= 6 ? Integer.parseInt(f[5]) : SRC_SESSION;
+                if ((src != SRC_KEY && src != SRC_SESSION) || f[0].isEmpty()) continue;
                 boolean ready = f.length >= 7 && "1".equals(f[6]);
                 out.add(new Owned(f[0], Long.parseLong(f[1]), Long.parseLong(f[2]),
                         Long.parseLong(f[3]), Integer.parseInt(f[4]), src, ready));
@@ -195,7 +210,21 @@ final class MediaGuardCore {
     static final long RECOVER_MAX_AGE_MS = 6L * 3600L * 1000L;
 
     static boolean tooOldToRecover(Owned o, long nowMs) {
-        return o == null || nowMs - o.atMs > RECOVER_MAX_AGE_MS;
+        return o == null || o.atMs <= 0 || o.atMs > nowMs || nowMs - o.atMs > RECOVER_MAX_AGE_MS;
+    }
+
+    static boolean recoverable(Owned o, long nowMs, long uptime) {
+        // No coordinates, weak fingerprints or pre-reboot sessions after a process restart.
+        return !tooOldToRecover(o, nowMs) && !o.keyPaused() && o.updated > 0
+                && o.updated <= uptime && nowMs - o.atMs <= uptime;
+    }
+
+    static boolean playLabel(String label) {
+        if (label == null) return false;
+        String s = label.trim().toLowerCase(java.util.Locale.ROOT);
+        return s.equals("播放") || s.equals("继续播放") || s.equals("恢复播放")
+                || s.equals("播放视频") || s.equals("play") || s.equals("resume")
+                || s.equals("play video") || s.equals("resume playback");
     }
 
     private MediaGuardCore() {

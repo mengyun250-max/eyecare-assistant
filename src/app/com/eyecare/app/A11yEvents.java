@@ -59,11 +59,9 @@ final class A11yEvents {
         // 这里多收三种事件只是为了让恢复逻辑知道用户是否刚动过手机。
         if (type == TYPE_CLICK || type == TYPE_LONG_CLICK || type == TYPE_SCROLL) {
             if (pkg != null) {
-                java.util.List<CharSequence> tx = e.getText();
-                String txt = (tx != null && !tx.isEmpty()) ? str(tx.get(0)) : "";
-                String desc = cls + " " + txt;
+                String desc = cls;
                 UserInput.note(pkg, desc);
-                Dbg.i("input", "ev=" + type + " pkg=" + pkg + " " + desc);
+                if (type != TYPE_SCROLL) Dbg.i("input", "ev=" + type + " pkg=" + pkg + " " + desc);
             }
             return;
         }
@@ -74,7 +72,7 @@ final class A11yEvents {
                 return;
             }
             if (!A11yCaps.full()) return;
-            sync(svc, type, null, cls, win, "ledger");
+            refreshAndSync(svc, type, null, cls, win, "ledger");
             return;
         }
         // 自身应用也是前台候选：MainActivity 进入前台时必须刷新台账与快照。
@@ -122,6 +120,17 @@ final class A11yEvents {
      * 从台账算出主应用与焦点应用，只有主应用/焦点发生变化时才更新前台快照。
      * 小窗盖住全屏应用时：主应用仍是底层全屏应用，焦点应用单独记录。
      */
+    static Foreground.Snap publishCurrent() {
+        WindowLedger.Win primary = WindowLedger.topApp();
+        if (primary == null || primary.pkg == null || primary.pkg.isEmpty()) return null;
+        WindowLedger.Win focus = WindowLedger.focusedApp();
+        boolean floating = focus != null && focus.id != primary.id;
+        Foreground.onTop(primary.pkg, primary.cls, primary.id, primary.display,
+                WindowLedger.appWindows() > 1, floating, focus == null ? null : focus.pkg,
+                floating, focus != null && focus.pip, WindowLedger.split());
+        return Foreground.snap();
+    }
+
     private static boolean sync(AccessibilityService svc, int type, String evPkg,
                                 String evCls, int evWin, String res) {
         WindowLedger.Win primary = WindowLedger.topApp();
@@ -202,6 +211,7 @@ final class A11yEvents {
 
         Foreground.Snap cur = Foreground.snap();
         boolean changed = cur == null
+                || cur.win != primary.id || cur.multi != multi
                 || !primary.pkg.equals(cur.pkg)
                 || !eq(focusPkg, cur.focusedPkg)
                 || cur.floating != floating
@@ -212,8 +222,7 @@ final class A11yEvents {
             return true;
         }
 
-        Foreground.onTop(primary.pkg, primary.cls, primary.id, primary.display,
-                multi, floating, focusPkg, floating, pip, split);
+        publishCurrent();
         StringBuilder extra = new StringBuilder();
         if (focusPkg != null) extra.append(" focus=").append(focusPkg);
         if (floating) extra.append(" float=1");
@@ -232,7 +241,7 @@ final class A11yEvents {
     private static void refreshAndSync(final AccessibilityService svc, final int type,
                                        final String pkg, final String cls, final int win,
                                        final String res) {
-        if (!WindowLedger.stale(100L)) {
+        if (type != TYPE_WINDOWS && !WindowLedger.stale(100L)) {
             sync(svc, type, pkg, cls, win, res);
             return;
         }
