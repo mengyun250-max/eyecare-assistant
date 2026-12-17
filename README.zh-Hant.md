@@ -1,38 +1,52 @@
-# 護眼助手 · EyeCare Assistant
+# 護眼助手（EyeCare Assistant）
 
 [简体中文](README.md) · [繁體中文](README.zh-Hant.md) · [English](README.en.md) · [日本語](README.ja.md)
 
-預設每 20 分鐘提醒你休息 20 秒。可選擇全螢幕提醒或僅接收通知，無需 Root。
+依照你的使用節奏定時提醒休息，提醒時自動暫停媒體播放，並統計每天真正休息的次數。
 
-**[↓ 下載 APK · v2.13.375 (797)](https://github.com/mengyun250-max/eyecare-assistant/releases/download/v2.13.375/eye_care_usage_797.apk)** · [GitHub Releases](https://github.com/mengyun250-max/eyecare-assistant/releases/latest) · `com.eyecare.app`
+- 套件名稱：`com.eyecare.app`
+- 目前版本：`2.13.375`（versionCode 797）
+- 下載：[GitHub Releases](https://github.com/mengyun250-max/eyecare-assistant/releases/latest)
 
-## 主畫面小工具
+## 功能
 
-倒數與休息達標率 | 調整提醒間隔 | 切換休息背景
---- | --- | ---
-<picture><source media="(prefers-color-scheme: dark)" srcset="res/drawable-night-xxhdpi/widget_eyecare_preview.png"><img src="res/drawable-xxhdpi/widget_eyecare_preview.png" alt="倒數與休息達標率" width="300"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="res/drawable-night-xxhdpi/widget_rhythm_preview.png"><img src="res/drawable-xxhdpi/widget_rhythm_preview.png" alt="調整提醒間隔" width="300"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="res/drawable-night-xxhdpi/widget_bg_preview.png"><img src="res/drawable-xxhdpi/widget_bg_preview.png" alt="切換休息背景" width="300"></picture>
+- **用眼計時**：累計前景使用時間，按設定間隔（預設 20 分鐘）提醒休息。
+- **休息提醒**：可選全螢幕提醒或通知提醒，數字、標題和說明文字可分別開關。
+- **媒體暫停**：提醒出現時暫停正在播放的音樂或影片，休息結束後恢復播放。
+- **勿擾應用程式**：依「全部 / 常用 / 遊戲 / 已選」管理不受打擾的應用程式，支援搜尋、全選和清空。
+- **歷史紀錄**：按日統計休息次數和時間，支援「載入更多」和清空。
+- **自動清理**：可選擇每天、每 7 天、每 30 天或每 90 天自動清理歷史紀錄。
+- **自訂背景**：支援多選、長按拖曳排序及復原刪除，點按空白處即可永久刪除。
+- **無需 Root**：使用無障礙服務辨識前景應用程式，所有資料都儲存在本機。
 
-## 797 版更新
+## 安裝
 
-- **同時暫停影片和音樂。** 開啟媒體暫停後，休息畫面可同時暫停 Telegram 全螢幕影片和背景音樂。休息結束時會逐一檢查播放狀態，盡量只恢復本次暫停的內容。切換曲目或拖曳進度後可能需要手動播放，實際效果取決於播放器和系統。
-- **勿擾模式。** 可按星期設定跨夜時段或指定應用程式。提醒前會重新檢查主要視窗和取得焦點的浮動視窗，子母畫面不會單獨觸發浮動視窗的勿擾規則。備用通知也會檢查勿擾設定。
-- 歷史紀錄可查看休息次數、時間及略過原因，並可定期清除。休息畫面支援多張背景圖，可拖曳排序。
+1. 從 [Releases](https://github.com/mengyun250-max/eyecare-assistant/releases/latest) 下載最新 APK 並安裝。
+2. 開啟應用程式，依首頁「權限設定」提示開啟無障礙、懸浮視窗、通知等權限。
+3. 部分手機還需在系統設定中允許本應用程式「背景高耗電」，避免計時中斷。
 
-## 開始使用
+## 權限與隱私
 
-1. 安裝 APK，在首頁設定提醒間隔和休息時間。
-2. 依權限設定頁面的提示授權。懸浮視窗用於顯示休息畫面，通知權限用於傳送提醒，通知存取權用於控制媒體播放。
-3. 無障礙服務可辨識前景視窗，並在辨識出的 Telegram 影片畫面模擬點按。使用情況存取權用於統計和輔助辨識。若計時經常中斷，請檢查背景執行限制。
+應用程式需要以下權限才能正常運作：
 
-## 資料與隱私
+- **無障礙**：辨識前景應用程式，用於計時和判斷是否暫停媒體。
+- **懸浮視窗**：顯示全螢幕休息提醒。
+- **通知 / 通知存取權**：傳送提醒、控制媒體暫停與恢復。
+- **使用情況存取權**：統計前景應用程式及用眼時間。
+- **允許背景高耗電**：避免系統中斷背景計時。
 
-使用統計、設定和歷史紀錄儲存在本機。檢查更新會連線至 GitHub，下載時可能使用鏡像站。診斷紀錄可能包含套件名稱和播放進度，分享前請先檢查。提醒功能無法取代醫療建議。
+用眼資料、設定和歷史紀錄只儲存在應用程式的私有目錄。除了啟動時檢查 GitHub Releases 更新外，應用程式不會連網，也不會上傳使用資料。
 
-<details>
-<summary>APK · SHA-256</summary>
+## 開發與建置
 
-`48bf3b1fb6a87ff3be8e6a843340c56c165962ed4cf9571a0dffebb96703e086`
+本專案不使用 Gradle，原始碼、目錄結構及建置與發布流程請見 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
-</details>
+- 更新紀錄：[CHANGELOG.md](CHANGELOG.md)
 
-[更新紀錄](CHANGELOG.md) · [建置與貢獻](CONTRIBUTING.md) · [MIT](LICENSE)
+## 免責聲明
+
+本專案用於個人護眼提醒。休息提醒不構成醫療建議，長時間用眼請遵循醫囑。
+
+## 開放原始碼授權
+
+本專案採用 MIT License，詳見 [LICENSE](LICENSE)。
